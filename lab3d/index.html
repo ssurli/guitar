@@ -29,6 +29,20 @@
   .controls select { max-width: 72vw; }
   .controls button#play { background: #f59e0b; color: #111; border-color: #f59e0b; font-weight: 700; min-width: 92px; }
   .controls label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .zoom { position: absolute; right: 10px; top: calc(38px + 18% + 6px); display: flex; gap: 6px; }
+  .zoom button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(20,14,22,.55); color: #fff; font: 700 18px/1 Inter, system-ui, sans-serif; backdrop-filter: blur(4px); }
+  /* telefono: il palco occupa tutta la larghezza e quasi tutta l'altezza */
+  @media (max-width: 600px) {
+    body { padding: 0 0 8px; gap: 8px; justify-content: flex-start; }
+    #stage { width: 100vw; height: calc(100dvh - 118px); aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+    .brand { font-size: 13px; }
+    .brand small { font-size: 10px; max-width: 45%; text-align: right; }
+    .controls { gap: 6px; padding: 0 8px; width: 100%; }
+    .controls select { max-width: 100%; flex: 1 1 100%; font-size: 13px; padding: 7px 10px; }
+    .controls button, .controls label { font-size: 13px; }
+    .controls input[type=range] { width: 110px; }
+    .meta { display: none; }
+  }
   .meta { text-align: center; font-size: 12px; opacity: .7; max-width: 560px; }
   .meta a { color: #fbbf24; }
 </style>
@@ -40,6 +54,7 @@
     <div class="brand"><span><img src="../favicon.svg" alt="">Guitar Improv Lab</span><small id="ex-cat"></small></div>
     <div class="nextbox"><span>PROSSIMA</span><b id="next">–</b></div>
     <canvas id="tab" aria-label="Tablatura scorrevole"></canvas>
+    <div class="zoom"><button id="zoom-out" aria-label="Allontana">−</button><button id="zoom-in" aria-label="Avvicina">+</button></div>
   </div>
   <div class="controls">
     <select id="ex" aria-label="Esercizio"></select>
