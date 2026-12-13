@@ -12643,6 +12643,7 @@ function initTechPage() {
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
           <button class="play-btn" onclick="playTechExercise('${key}', ${exIdx}, false)" style="padding:6px 12px;font-size:12px">▶ Play</button>
           <button class="play-btn" onclick="playTechExercise('${key}', ${exIdx}, true)" style="padding:6px 12px;font-size:12px;background:rgba(245,158,11,0.15)">🔄 Slow</button>
+          <a class="play-btn" href="lab3d/?ex=${key}:${exIdx}" title="Apri l'esercizio sul manico 3D" style="padding:6px 12px;font-size:12px;text-decoration:none;background:rgba(168,85,247,0.18)">🎸 3D</a>
         </div>
       </div>
     `).join('');
