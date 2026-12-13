@@ -275,8 +275,8 @@ export class Neck3D {
     this.markers = [];
     const geo = new THREE.CircleGeometry(0.66, 40);
     for (let i = 0; i < 24; i++) {
-      // depthTest off: il cerchio si disegna sempre sopra le corde, che altrimenti lo tagliano
-      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false });
+      // il cerchio sta appoggiato sulla tastiera, come un segnatasto: le corde gli passano sopra
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const m = new THREE.Mesh(geo, mat);
       m.rotation.order = 'YXZ';
       m.visible = false;
@@ -384,8 +384,8 @@ export class Neck3D {
           : numberTexture(String(note.fret), { ring: true, bg: 'rgba(20,16,20,0.85)', fg: '#ffffff', ringColor: 'rgba(255,255,255,0.75)' });
         mk.material.opacity = rel < -0.5 ? Math.max(0, 1 + (rel + 0.5) * 2) : Math.max(0.3, 1 - Math.max(0, rel) * 0.1);
         const x = noteX(note.fret);
-        mk.position.set(x, STRING_Y + 0.12, stringZ(note.string, x));
-        mk.rotation.set(-Math.PI / 2 + 0.35, yaw, 0);
+        mk.position.set(x, 0.012, stringZ(note.string, x));
+        mk.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
         const s = isCur ? 1.25 + 0.15 * Math.sin(u * Math.PI) : 1;
         mk.scale.setScalar(s);
         mk.renderOrder = isCur ? 5.5 : 5;   // la nota corrente sopra le altre
