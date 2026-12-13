@@ -178,7 +178,82 @@ export class Neck3D {
       g.add(m);
       this.strings.push(m);
     }
+    this.buildHeadstock(g);
     this.scene.add(g);
+  }
+
+  // paletta 6 in linea (stile superstrat): acero, meccaniche sul lato dei bassi,
+  // corde che proseguono dal capotasto ai piroli; scritta surlis71
+  buildHeadstock(g) {
+    const TOP = -0.12, THICK = 0.55;
+    // contorno nel piano (x, -z): x < 0 è oltre il capotasto; -z > 0 è il lato dei cantini
+    const sh = new THREE.Shape();
+    const zT = W_NUT / 2, zB = -W_NUT / 2;      // lato cantini (+) e lato bassi (-) nel piano
+    sh.moveTo(0.2, zT);
+    sh.bezierCurveTo(-1.5, zT, -2.5, zT + 1.4, -5.5, zT + 1.5);     // spalla sul lato dei cantini
+    sh.bezierCurveTo(-10, zT + 1.6, -14.5, zT + 1.2, -17, zT + 0.2);
+    sh.bezierCurveTo(-19.2, zT - 0.6, -19.4, zB - 0.4, -17.6, zB - 1.4); // punta arrotondata
+    sh.bezierCurveTo(-16.6, zB - 1.9, -15.6, zB - 1.6, -14.8, zB - 1.1); // uncino
+    sh.bezierCurveTo(-11, zB - 0.6, -7, zB - 0.5, -4.5, zB - 0.9);
+    sh.bezierCurveTo(-2.5, zB - 1.2, -1.2, zB, 0.2, zB);
+    sh.lineTo(0.2, zT);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: THICK, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 3, curveSegments: 24 });
+    geo.rotateX(Math.PI / 2);                   // piano xy -> xz, estrusione verso il basso
+    geo.translate(0, TOP, 0);
+    const maple = new THREE.MeshStandardMaterial({ color: 0xdcb684, roughness: 0.45 });
+    g.add(new THREE.Mesh(geo, maple));
+
+    // scritta sulla paletta
+    const label = canvasTex(1024, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = '#1b1410';
+      c.font = 'italic 800 150px Inter, system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('surlis71', w / 2, h / 2 + 8);
+    });
+    const lp = new THREE.Mesh(new THREE.PlaneGeometry(8, 2),
+      new THREE.MeshBasicMaterial({ map: label, transparent: true, depthWrite: false }));
+    lp.rotation.set(-Math.PI / 2, 0, Math.PI);   // girata: si legge guardando verso il capotasto
+    lp.position.set(-11, TOP + 0.09, -0.2);
+    g.add(lp);
+
+    // meccaniche: piroli sul piano, chiavette che sporgono dal lato dei bassi
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe6e6ec, metalness: 0.95, roughness: 0.18 });
+    const postGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.7, 14);
+    const bushGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.12, 20);
+    const keyGeo = new THREE.BoxGeometry(0.9, 0.18, 0.75);
+    const stemGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8);
+    this.posts = [];
+    for (let s = 5; s >= 0; s--) {
+      const k = 5 - s;                          // 0 = MI grave, il più vicino al capotasto
+      const px = -3.6 - k * 2.25;
+      const pz = W_NUT / 2 - 0.15 + k * 0.08;    // in linea, lato dei bassi
+      const bush = new THREE.Mesh(bushGeo, chrome); bush.position.set(px, TOP + 0.08, pz); g.add(bush);
+      const post = new THREE.Mesh(postGeo, chrome); post.position.set(px, TOP + 0.45, pz); g.add(post);
+      const stem = new THREE.Mesh(stemGeo, chrome); stem.rotation.x = Math.PI / 2;
+      stem.position.set(px, TOP - THICK / 2, pz + 1.3); g.add(stem);
+      const key = new THREE.Mesh(keyGeo, chrome); key.position.set(px, TOP - THICK / 2, pz + 2.1); g.add(key);
+      this.posts[s] = new THREE.Vector3(px, TOP + 0.62, pz);
+    }
+
+    // corde sulla paletta: dal capotasto al pirolo (in leggera discesa)
+    const thick = [0.035, 0.045, 0.06, 0.075, 0.09, 0.105];
+    const steel = new THREE.MeshStandardMaterial({ color: 0xe4e4ea, metalness: 0.9, roughness: 0.25 });
+    for (let s = 0; s < 6; s++) {
+      const a = new THREE.Vector3(-0.2, STRING_Y, stringZ(s, -0.2));
+      const b = this.posts[s].clone().setX(this.posts[s].x + 0.18);
+      const len = a.distanceTo(b);
+      const geo2 = new THREE.CylinderGeometry(thick[s], thick[s], len, 8);
+      geo2.translate(0, len / 2, 0);
+      const m = new THREE.Mesh(geo2, steel);
+      m.position.copy(a);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      g.add(m);
+    }
+    // ferma-corde (string tree) per mi e si
+    const tree = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 10), chrome);
+    tree.position.set(-7.5, TOP + 0.25, stringZ(0.5, -0.2) - 0.1);
+    g.add(tree);
   }
 
   buildFretNumbers() {
