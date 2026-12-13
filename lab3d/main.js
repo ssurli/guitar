@@ -144,7 +144,7 @@ function schedule() {
       if (n.bendTo != null) {
         pluck(hz(n.string, n.fret), t, state.step * 0.5);
         pluck(hz(n.string, n.bendTo), t + state.step * 0.45, Math.min(1.4, state.step * 2.4));
-      } else pluck(hz(n.string, n.fret), t, Math.min(1.2, state.step * 2.2));
+      } else pluck(hz(n.string, n.fret), t, Math.min(1.2, state.step * 2.2), n.how !== 'pick');
     });
     state.scheduled = i;
   }
