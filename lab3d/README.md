@@ -13,8 +13,9 @@ cerchi con il numero del tasto, pallina che salta da una nota all'altra, tab sco
 |---|---|
 | `index.html` | palco 9:16 e controlli |
 | `main.js` | tempo, scheduler audio, collegamento fra vista 3D e tab |
-| `neck3d.js` | scena three.js: manico generato in codice, cerchi, pallina, telecamera |
+| `neck3d.js` | scena three.js: manico elettrico generato in codice (tastiera scura con filetto, tasti jumbo, intarsi a pinna di squalo), cerchi, pallina, telecamera |
 | `tabstrip.js` | tab scorrevole (canvas 2D) |
+| `lucca-sky.js` | sfondo: tramonto su Lucca stilizzata (Mura, Duomo, Torre delle Ore, San Michele, Torre Guinigi) |
 | `exercises.js` | legge `TECH_EXERCISES` e `techTabParse` da `../index.html` |
 | `audio.js` | versione ridotta della corda Karplus-Strong dell'app |
 | `vendor/three.min.js` | three.js r187 (MIT), unico file minificato con esbuild da `build/three.module.js` |

@@ -3,6 +3,7 @@
 // (corda 0 = mi cantino sul lato lontano, così l'ordine a schermo è quello della tab),
 // y verso l'alto.
 import * as THREE from 'three';
+import { drawLuccaSky } from './lucca-sky.js';
 
 export const STRING_COLORS = ['#c084fc', '#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
 const SCALE = 60;               // lunghezza della corda (unità arbitrarie)
@@ -30,43 +31,14 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
-function skyTexture() {
-  return canvasTex(512, 1024, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#2a1b3d');
-    gr.addColorStop(0.35, '#6b3a5c');
-    gr.addColorStop(0.6, '#e0795a');
-    gr.addColorStop(0.75, '#f6b26b');
-    gr.addColorStop(1, '#3b2430');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    // sole basso e nuvole morbide
-    const sun = g.createRadialGradient(w * 0.7, h * 0.7, 0, w * 0.7, h * 0.7, w * 0.5);
-    sun.addColorStop(0, 'rgba(255,236,170,0.95)');
-    sun.addColorStop(0.15, 'rgba(255,200,120,0.5)');
-    sun.addColorStop(1, 'rgba(255,170,100,0)');
-    g.fillStyle = sun; g.fillRect(0, 0, w, h);
-    let seed = 7;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 38; i++) {
-      const x = rnd() * w, y = h * (0.2 + rnd() * 0.55), rx = 60 + rnd() * 160, ry = 10 + rnd() * 26;
-      const cg = g.createRadialGradient(x, y, 0, x, y, rx);
-      const warm = y > h * 0.5;
-      cg.addColorStop(0, warm ? 'rgba(255,190,150,0.35)' : 'rgba(150,110,160,0.35)');
-      cg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.save(); g.translate(x, y); g.scale(1, ry / rx); g.translate(-x, -y);
-      g.fillStyle = cg; g.beginPath(); g.arc(x, y, rx, 0, Math.PI * 2); g.fill(); g.restore();
-    }
-  });
-}
-
 function woodTexture() {
   const t = canvasTex(2048, 256, (g, w, h) => {
-    g.fillStyle = '#2b1810'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#141012'; g.fillRect(0, 0, w, h);
     let seed = 3;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 260; i++) {
       const y = rnd() * h, a = 0.05 + rnd() * 0.12;
-      g.strokeStyle = rnd() > 0.5 ? `rgba(80,45,25,${a})` : `rgba(10,5,3,${a})`;
+      g.strokeStyle = rnd() > 0.5 ? `rgba(70,55,50,${a})` : `rgba(0,0,0,${a})`;
       g.lineWidth = 0.5 + rnd() * 2.5;
       g.beginPath(); g.moveTo(0, y);
       for (let x = 0; x <= w; x += 64) g.lineTo(x, y + Math.sin(x / 300 + i) * 3 * rnd());
@@ -102,8 +74,8 @@ export class Neck3D {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
-    this.scene.background = skyTexture();
-    this.scene.fog = new THREE.Fog(0x6b3a5c, 30, 70);
+    this.scene.background = canvasTex(768, 1536, drawLuccaSky);
+    this.scene.fog = new THREE.Fog(0x8a4a5c, 34, 80);
     this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 200);
     this.camX = 6; this.lookX = 10;
     this.stringGlow = [0, 0, 0, 0, 0, 0];
@@ -135,7 +107,7 @@ export class Neck3D {
     const backGeo = boardGeo.clone();
     backGeo.scale(1, 2.6, 1.02);
     backGeo.translate(0, -0.55, 0);
-    g.add(new THREE.Mesh(backGeo, new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.6 })));
+    g.add(new THREE.Mesh(backGeo, new THREE.MeshStandardMaterial({ color: 0xd9b27c, roughness: 0.45 })));
     // capotasto
     const nut = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, W_NUT + 0.1),
       new THREE.MeshStandardMaterial({ color: 0xede3cf, roughness: 0.4 }));
@@ -145,23 +117,38 @@ export class Neck3D {
     const fretMat = new THREE.MeshStandardMaterial({ color: 0xd8d8de, metalness: 0.9, roughness: 0.25 });
     for (let n = 1; n <= FRETS; n++) {
       const x = fretX(n), w = widthAt(x);
-      const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, w, 10), fretMat);
+      const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, w, 10), fretMat);
       fret.rotation.x = Math.PI / 2;
       fret.position.set(x, 0.03, 0);
       g.add(fret);
     }
-    // segnatasti in madreperla
-    const inlayMat = new THREE.MeshStandardMaterial({ color: 0xf1ece4, roughness: 0.3, emissive: 0x2a2620 });
-    const inlayGeo = new THREE.CircleGeometry(0.42, 32);
+    // intarsi a pinna di squalo (stile superstrat anni '80): base sul lato dei bassi,
+    // lato dritto verso il corpo, profilo curvo che scende verso il capotasto
+    const pearl = new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.3, metalness: 0.15, emissive: 0x15130f });
     [3, 5, 7, 9, 12, 15, 17, 19, 21].forEach(n => {
-      const x = (fretX(n) + fretX(n - 1)) / 2;
-      const zs = n === 12 ? [-widthAt(x) * 0.22, widthAt(x) * 0.22] : [0];
-      zs.forEach(z => {
-        const m = new THREE.Mesh(inlayGeo, inlayMat);
-        m.rotation.x = -Math.PI / 2;
-        m.position.set(x, 0.005, z);
-        g.add(m);
-      });
+      const x0 = fretX(n - 1), x1 = fretX(n), cell = x1 - x0;
+      const xa = x0 + cell * (n === 12 ? 0.1 : 0.16), xb = x1 - cell * 0.12;
+      const zb = widthAt(xb) / 2 - 0.22, zt = -widthAt(xb) / 2 + 0.55;
+      const sh = new THREE.Shape();             // coordinate (x, -z) del piano
+      sh.moveTo(xa, -widthAt(xa) / 2 + 0.22);   // punta sul bordo dei bassi, verso il capotasto
+      sh.lineTo(xb, -zb);                       // base lungo il bordo dei bassi
+      sh.lineTo(xb, -zt);                       // lato dritto verso il corpo, fino ai cantini
+      sh.quadraticCurveTo(xa + (xb - xa) * 0.8, -zb * 0.55, xa, -widthAt(xa) / 2 + 0.22);   // profilo concavo, come una pinna
+      const fin = new THREE.Mesh(new THREE.ShapeGeometry(sh, 12), pearl);
+      fin.rotation.x = -Math.PI / 2;            // il piano xy diventa xz (y del piano = -z)
+      fin.position.y = 0.006;
+      g.add(fin);
+    });
+    // filetto bianco sui bordi della tastiera
+    const bindMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.4 });
+    [-1, 1].forEach(side => {
+      const pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const x = -0.1 + (X_END - 0.1) * i / 40;
+        pts.push(new THREE.Vector3(x, -0.02, side * (widthAt(x) / 2 + 0.04)));
+      }
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.1, 6, false);
+      g.add(new THREE.Mesh(tube, bindMat));
     });
     // corde: un cilindro per corda, dal capotasto alla fine del manico
     this.strings = [];
@@ -173,7 +160,7 @@ export class Neck3D {
       const geo = new THREE.CylinderGeometry(thick[s], thick[s], len, 8);
       geo.rotateZ(Math.PI / 2);
       const mat = new THREE.MeshStandardMaterial({
-        color: s < 2 ? 0xe8e8ee : 0xc9a46a, metalness: 0.85, roughness: 0.3,
+        color: 0xe4e4ea, metalness: 0.9, roughness: 0.25,
         emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.15,
       });
       const m = new THREE.Mesh(geo, mat);
@@ -228,6 +215,9 @@ export class Neck3D {
   resize(w, h) {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // sposta l'inquadratura: il manico sale a sinistra e lascia libero il basso a destra,
+    // dove si vede la città
+    this.camera.setViewOffset(w, h, w * 0.1, h * 0.05, w, h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -256,7 +246,7 @@ export class Neck3D {
 
     // telecamera: segue le note che arrivano (media delle prossime), con inerzia
     let sum = 0, cnt = 0;
-    for (let k = i; k < Math.min(n, i + 6); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
+    for (let k = i; k < Math.min(n, i + 4); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
     const focus = cnt ? sum / cnt : 10;
     const k = 1 - Math.pow(0.02, dt);
     this.lookX += (focus - this.lookX) * k;
