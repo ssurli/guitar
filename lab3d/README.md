@@ -38,3 +38,14 @@ lascia il posto al motore audio dell'app.
 - Sfondi in `backgrounds.js`: Palco (predefinito), Studio scuro, Tramonto, Lucca.
 - Corde a vuoto: mostrate poco oltre la nota tastata più alta vicina (`showAt`, calcolato in `markHow`), mai sul capotasto.
 - A ogni rilascio aumentare il numero `?v=` nell'import map di `index.html`.
+
+## Assoli con base e clip per i social
+
+- `solos.js`: assoli scritti in una tab compatta (un gettone per sedicesimo, `TB13p` = tapping sul si
+  al 13 con pull-off, `B13b15:6` = bend tenuto 6 sedicesimi, `~` vibrato). Il primo è un assolo
+  **originale** in stile neoclassico (Re minore armonica) su Rem–Sib–Do–La: non trascrive brani esistenti.
+- La base (batteria, basso, accordi in quinta) è sintetizzata in `audio.js` (`backingStep`), fuori
+  dall'ampli; prima dell'assolo c'è una battuta di conteggio, alla fine un accordo di Re.
+- **⏺ Clip**: il palco passa a 9:16, ogni fotogramma (manico, tab, scritte) si ricompone su una tela
+  1080×1920 e `MediaRecorder` lo registra con l'audio; a fine brano il file si scarica da solo.
+  Chrome dà MP4 dove sa farlo, altrimenti WebM (da convertire per Instagram).

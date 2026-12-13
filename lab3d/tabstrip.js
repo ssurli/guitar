@@ -58,6 +58,13 @@ export class TabStrip {
       const past = i < Math.floor(pos);
       st.notes.forEach(n => {
         const y = top + n.string * gap;
+        if (n.sustain) {                 // nota tenuta: una linea che prolunga la nota
+          g.globalAlpha = past ? 0.35 : 0.9;
+          g.strokeStyle = STRING_COLORS[n.string]; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(x - this.pxPerStep / 2, y); g.lineTo(x + this.pxPerStep / 2, y); g.stroke();
+          g.globalAlpha = 1;
+          return;
+        }
         const tech = n.tech && n.tech !== 'b' && n.tech !== '~' ? n.tech : '';
         const label = (n.tap ? 'T' : '') + n.fret + tech;
         const tw = g.measureText(label).width + fs * 0.7, th = fs * 1.35;

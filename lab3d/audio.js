@@ -3,7 +3,7 @@
 // (corda Karplus-Strong renderizzata in un AudioBuffer, come il playNote dell'app).
 
 const OPEN_MIDI = [64, 59, 55, 50, 45, 40];
-let ctx = null, master = null, input = null, amp = null;
+let ctx = null, master = null, input = null, amp = null, out = null, lim = null, back = null;
 let tone = 'crunch';
 
 // ---------------------------------------------------------------------------
@@ -73,6 +73,14 @@ export function audioCtx() {
     input = ctx.createGain();                  // qui entrano le note
     master = ctx.createGain();                 // uscita dell'ampli
     master.gain.value = 0.8;
+    out = ctx.createGain();                    // uscita finale: chitarra + riverbero + base
+    out.gain.value = 0.8;
+    lim = ctx.createDynamicsCompressor();      // limitatore: con la base sotto, niente picchi distorti
+    lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.15;
+    out.connect(lim); lim.connect(ctx.destination);
+    back = ctx.createGain();                   // base (batteria, basso, accordi), fuori dall'ampli
+    back.gain.value = 0.55;
+    back.connect(out);
     const c = ctx;
     amp = {
       tight: filt(c, 'highpass', 60, 0.7),
@@ -105,10 +113,10 @@ export function audioCtx() {
       amp.bass, amp.mid, amp.treble, amp.cabHp, amp.cabRes, amp.cabBox, amp.cabPres, amp.cabLp1, amp.cabLp2, amp.post);
     cab.connect(amp.panL); amp.panL.connect(master);
     cab.connect(amp.dbl); chain(amp.dbl, amp.dblGain, amp.panR, master);
-    master.connect(c.destination);
+    master.connect(out);
     chain(amp.post, amp.delay, amp.fbLp, amp.fb, amp.delay);
     amp.fbLp.connect(amp.echo); amp.echo.connect(master);
-    master.connect(amp.rev); chain(amp.rev, amp.wet, c.destination);
+    master.connect(amp.rev); chain(amp.rev, amp.wet, out);
     applyTone();
   }
   if (ctx.state === 'suspended') ctx.resume();
@@ -139,12 +147,87 @@ export function setTone(name) {
   applyTone();
 }
 
-// Flusso audio da registrare insieme al canvas (per un futuro export del clip)
+// Flusso audio da registrare insieme al canvas (export del clip): tutto quello che si sente
+let streamDest = null;
 export function audioStreamDest() {
   const c = audioCtx();
-  const d = c.createMediaStreamDestination();
-  master.connect(d);
-  return d;
+  if (!streamDest) { streamDest = c.createMediaStreamDestination(); lim.connect(streamDest); }
+  return streamDest;
+}
+
+// ---------------------------------------------------------------------------
+// Base per gli assoli: batteria, basso e accordi in quinta, tutto sintetizzato.
+// Un passo = un sedicesimo; una battuta = 16 passi. Accordi: nome → nota di basso (MIDI).
+const CHORD_ROOT = { E: 28, F: 29, 'F#': 30, G: 31, Ab: 32, A: 33, Bb: 34, B: 35, C: 36, 'C#': 37, D: 38, Eb: 39 };
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+let noiseBuf = null;
+function noise(c) {
+  if (!noiseBuf) {
+    noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = c.createBufferSource(); s.buffer = noiseBuf; return s;
+}
+function env(c, when, peak, decay) {
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, when);
+  g.gain.linearRampToValueAtTime(peak, when + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0008, when + decay);
+  g.connect(back);
+  return g;
+}
+function kick(c, t) {
+  const o = c.createOscillator();
+  o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+  o.connect(env(c, t, 1.1, 0.32)); o.start(t); o.stop(t + 0.35);
+}
+function snare(c, t) {
+  const n = noise(c), hp = filt(c, 'bandpass', 2200, 0.7);
+  n.connect(hp); hp.connect(env(c, t, 0.55, 0.2)); n.start(t, Math.random() * 0.5); n.stop(t + 0.22);
+  const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(150, t + 0.08);
+  o.connect(env(c, t, 0.4, 0.1)); o.start(t); o.stop(t + 0.12);
+}
+function hat(c, t, open) {
+  const n = noise(c), hp = filt(c, 'highpass', 7500, 0.7);
+  n.connect(hp); hp.connect(env(c, t, open ? 0.16 : 0.12, open ? 0.18 : 0.045)); n.start(t, Math.random() * 0.5); n.stop(t + 0.2);
+}
+function bassNote(c, t, midi, dur) {
+  const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(midi);
+  const lp = filt(c, 'lowpass', 900, 1);
+  lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(260, t + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.42, t + 0.006);
+  g.gain.setTargetAtTime(0.25, t + 0.02, 0.05); g.gain.setTargetAtTime(0, t + dur * 0.85, 0.02);
+  o.connect(lp); lp.connect(g); g.connect(back); o.start(t); o.stop(t + dur + 0.1);
+}
+function pad(c, t, midi, dur) {
+  // accordo in quinta (fondamentale, quinta, ottava) un'ottava sopra il basso, morbido
+  [0, 7, 12].forEach((iv, k) => [-6, 6].forEach(cents => {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(midi + 12 + iv); o.detune.value = cents;
+    const lp = filt(c, 'lowpass', 1400, 0.5);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035 - k * 0.006, t + 0.08);
+    g.gain.setValueAtTime(0.035 - k * 0.006, t + dur - 0.12); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(lp); lp.connect(g); g.connect(back); o.start(t); o.stop(t + dur + 0.05);
+  }));
+}
+// i: passo (sedicesimo) dall'inizio dell'assolo; chord: es. 'Dm', 'Bb', 'A'
+export function backingStep(i, t, chord, step) {
+  const c = audioCtx();
+  const p = ((i % 16) + 16) % 16;
+  const root = CHORD_ROOT[(/^([A-G][b#]?)/.exec(chord || 'D') || [, 'D'])[1]] || 38;
+  if (p === 0 || p === 8 || p === 10) kick(c, t);
+  if (p === 4 || p === 12) snare(c, t);
+  if (p % 2 === 0) hat(c, t, p === 14);
+  if (p % 2 === 0) bassNote(c, t, root, step * 1.9);
+  if (p === 0) pad(c, t, root, step * 16);
+}
+// conteggio prima dell'attacco: quattro colpi di bacchetta
+export function clickAt(t) {
+  const c = audioCtx();
+  const n = noise(c), bp = filt(c, 'bandpass', 3200, 4);
+  n.connect(bp); bp.connect(env(c, t, 0.5, 0.05)); n.start(t); n.stop(t + 0.06);
 }
 
 function impulse(c, secs) {
