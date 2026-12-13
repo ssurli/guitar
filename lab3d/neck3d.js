@@ -213,7 +213,7 @@ export class Neck3D {
     });
     const lp = new THREE.Mesh(new THREE.PlaneGeometry(8, 2),
       new THREE.MeshBasicMaterial({ map: label, transparent: true, depthWrite: false }));
-    lp.rotation.x = -Math.PI / 2;
+    lp.rotation.set(-Math.PI / 2, 0, Math.PI);   // girata: si legge guardando verso il capotasto
     lp.position.set(-11, TOP + 0.09, -0.2);
     g.add(lp);
 
