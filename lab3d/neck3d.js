@@ -32,21 +32,58 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
+// palissandro: venature lunghe e irregolari, bruno scuro con riflessi rossicci, pori in fila
 function woodTexture() {
-  const t = canvasTex(2048, 256, (g, w, h) => {
-    g.fillStyle = '#141012'; g.fillRect(0, 0, w, h);
-    let seed = 3;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 260; i++) {
-      const y = rnd() * h, a = 0.05 + rnd() * 0.12;
-      g.strokeStyle = rnd() > 0.5 ? `rgba(70,55,50,${a})` : `rgba(0,0,0,${a})`;
-      g.lineWidth = 0.5 + rnd() * 2.5;
+  let seed = 3;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const draw = (g, w, h, bump) => {
+    g.fillStyle = bump ? '#808080' : '#22130f'; g.fillRect(0, 0, w, h);
+    seed = 3;
+    for (let i = 0; i < 420; i++) {
+      const y = rnd() * h, a = 0.06 + rnd() * 0.16, dark = rnd() > 0.45;
+      g.strokeStyle = bump ? (dark ? `rgba(40,40,40,${a})` : `rgba(200,200,200,${a * 0.6})`)
+        : dark ? `rgba(6,3,2,${a})` : `rgba(${110 + rnd() * 40 | 0},${55 + rnd() * 25 | 0},${35 + rnd() * 15 | 0},${a})`;
+      g.lineWidth = 0.6 + rnd() * 3.2;
       g.beginPath(); g.moveTo(0, y);
-      for (let x = 0; x <= w; x += 64) g.lineTo(x, y + Math.sin(x / 300 + i) * 3 * rnd());
+      const ph = rnd() * 6, amp = 2 + rnd() * 5;
+      for (let x = 0; x <= w; x += 48) g.lineTo(x, y + Math.sin(x / (260 + i % 7 * 40) + ph) * amp);
       g.stroke();
     }
-  });
+    // pori: trattini scuri allineati alla venatura
+    for (let i = 0; i < 5200; i++) {
+      const x = rnd() * w, y = rnd() * h, l = 3 + rnd() * 9;
+      g.fillStyle = bump ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.5)';
+      g.fillRect(x, y, l, 0.9 + rnd() * 0.8);
+    }
+  };
+  const t = canvasTex(4096, 512, (g, w, h) => draw(g, w, h, false));
   t.wrapS = THREE.RepeatWrapping;
+  const bump = canvasTex(4096, 512, (g, w, h) => draw(g, w, h, true));
+  bump.colorSpace = THREE.NoColorSpace; bump.wrapS = THREE.RepeatWrapping;
+  return { map: t, bump };
+}
+
+// acero: chiaro, venatura fitta e un leggero marezzato (flame) sotto la vernice
+function mapleTexture() {
+  const t = canvasTex(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#e3bf88'; g.fillRect(0, 0, w, h);
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 320; i++) {
+      const y = rnd() * h;
+      g.strokeStyle = rnd() > 0.5 ? `rgba(160,110,55,${0.05 + rnd() * 0.12})` : `rgba(255,236,200,${0.05 + rnd() * 0.1})`;
+      g.lineWidth = 0.5 + rnd() * 2;
+      g.beginPath(); g.moveTo(0, y);
+      for (let x = 0; x <= w; x += 32) g.lineTo(x, y + Math.sin(x / 180 + i) * 2);
+      g.stroke();
+    }
+    for (let x = -h; x < w; x += 9 + rnd() * 14) {            // bande del marezzato
+      g.strokeStyle = `rgba(150,95,40,${0.04 + rnd() * 0.07})`;
+      g.lineWidth = 3 + rnd() * 6;
+      g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 40, h * 0.3, x - 30, h * 0.7, x + 20, h); g.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 
@@ -180,7 +217,8 @@ export class Neck3D {
     for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * widthAt(p.getX(i)));
     boardGeo.computeVertexNormals();
     const wood = woodTexture();
-    const board = new THREE.Mesh(boardGeo, new THREE.MeshStandardMaterial({ map: wood, roughness: 0.72, envMapIntensity: 0.5 }));
+    const board = new THREE.Mesh(boardGeo, new THREE.MeshStandardMaterial({
+      map: wood.map, bumpMap: wood.bump, bumpScale: 0.8, roughness: 0.68, envMapIntensity: 0.45 }));
     board.receiveShadow = true;
     g.add(board);
     // retro del manico, più chiaro (acero)
@@ -188,14 +226,28 @@ export class Neck3D {
     backGeo.scale(1, 2.6, 1.02);
     backGeo.translate(0, -0.55, 0);
     // acero verniciato lucido: riflette il tramonto
-    g.add(new THREE.Mesh(backGeo, new THREE.MeshPhysicalMaterial({ color: 0xd9b27c, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.15 })));
+    const mapleTex = mapleTexture();
+    this.mapleTex = mapleTex;
+    const backTex = mapleTex.clone(); backTex.repeat.set(4, 1); backTex.needsUpdate = true;
+    g.add(new THREE.Mesh(backGeo, new THREE.MeshPhysicalMaterial({ map: backTex, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.12 })));
+    // segnatasti laterali sul bordo dei bassi (quelli che si guardano suonando)
+    const sideDot = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.35 });
+    [3, 5, 7, 9, 12, 15, 17, 19, 21].forEach(nf => {
+      const xm = (fretX(nf - 1) + fretX(nf)) / 2;
+      (nf === 12 ? [-0.35, 0.35] : [0]).forEach(dx => {
+        const d = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12), sideDot);
+        d.rotation.x = Math.PI / 2;
+        d.position.set(xm + dx, -0.15, widthAt(xm) / 2 + 0.15);
+        g.add(d);
+      });
+    });
     // capotasto
     const nut = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, W_NUT + 0.1),
       new THREE.MeshStandardMaterial({ color: 0xede3cf, roughness: 0.4 }));
     nut.position.set(-0.18, 0.1, 0);
     g.add(nut);
     // tasti metallici
-    const fretMat = new THREE.MeshStandardMaterial({ color: 0xe8e8ee, metalness: 1, roughness: 0.18 });
+    const fretMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 1, roughness: 0.2 });
     for (let n = 1; n <= FRETS; n++) {
       const x = fretX(n), w = widthAt(x);
       const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, w, 16), fretMat);
@@ -245,7 +297,7 @@ export class Neck3D {
       geo.userData.base = geo.attributes.position.array.slice();
       const mat = new THREE.MeshStandardMaterial({
         color: s >= 3 ? 0xc9c2b4 : 0xe8e8ee, metalness: 1, roughness: s >= 3 ? 0.42 : 0.22,
-        emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.12,
+        emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.03,   // acciaio: il colore si accende quando suona
       });
       if (s >= 3) {                               // corde rivestite (Re, La, Mi): spirale di filo
         const wound = woundTexture();
@@ -331,7 +383,8 @@ export class Neck3D {
     const geo = new THREE.ExtrudeGeometry(sh, { depth: THICK, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 3, curveSegments: 24 });
     geo.rotateX(Math.PI / 2);                   // piano xy -> xz, estrusione verso il basso
     geo.translate(0, TOP, 0);
-    const maple = new THREE.MeshStandardMaterial({ color: 0xdcb684, roughness: 0.45 });
+    const headTex = this.mapleTex.clone(); headTex.repeat.set(1 / 20, 1 / 20); headTex.needsUpdate = true;
+    const maple = new THREE.MeshPhysicalMaterial({ map: headTex, roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.12 });
     g.add(new THREE.Mesh(geo, maple));
 
     // scritta sulla paletta
@@ -769,7 +822,7 @@ export class Neck3D {
       this.stringGlow[s] = Math.max(0, this.stringGlow[s] - dt * 2.5);
       const gl = this.stringGlow[s];
       st.material.emissive.copy(this.baseGlow[s]).lerp(HOT, gl);   // la corda suonata si accende in arancio
-      st.material.emissiveIntensity = 0.12 + gl * 2.2;
+      st.material.emissiveIntensity = 0.03 + gl * 2.2;
     });
 
     this.renderer.render(this.scene, this.camera);

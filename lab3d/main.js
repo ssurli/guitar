@@ -1,5 +1,5 @@
 import { loadExercises, toSteps } from './exercises.js';
-import { audioCtx, pluck, hz, setTone, TONES } from './audio.js';
+import { audioCtx, pluck, pluckBend, hz, setTone, TONES } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 
 const $ = id => document.getElementById(id);
@@ -164,9 +164,8 @@ function schedule() {
     if (t > ahead) break;
     state.steps[i].notes.forEach(n => {
       if (n.bendTo != null) {
-        pluck(hz(n.string, n.fret), t, state.step * 0.5);
-        pluck(hz(n.string, n.bendTo), t + state.step * 0.45, Math.min(1.4, state.step * 2.4));
-      } else pluck(hz(n.string, n.fret), t, Math.min(1.2, state.step * 2.2), n.how !== 'pick');
+        pluckBend(hz(n.string, n.fret), hz(n.string, n.bendTo), t, state.step * 0.45, Math.min(1.6, state.step * 2.6), n.string);
+      } else pluck(hz(n.string, n.fret), t, Math.min(1.6, state.step * 2.6), n.how !== 'pick', n.string);
     });
     state.scheduled = i;
   }
