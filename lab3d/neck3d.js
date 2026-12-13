@@ -166,8 +166,10 @@ export class Neck3D {
       const a = new THREE.Vector3(-0.2, STRING_Y, stringZ(s, -0.2));
       const b = new THREE.Vector3(X_END + 6, STRING_Y, stringZ(s, X_END + 6));
       const len = a.distanceTo(b);
-      const geo = new THREE.CylinderGeometry(thick[s], thick[s], len, 8);
+      // molti segmenti in lunghezza: servono per piegare la corda durante i bend
+      const geo = new THREE.CylinderGeometry(thick[s], thick[s], len, 8, 160);
       geo.rotateZ(Math.PI / 2);
+      geo.userData.base = geo.attributes.position.array.slice();
       const mat = new THREE.MeshStandardMaterial({
         color: 0xe4e4ea, metalness: 0.9, roughness: 0.25,
         emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.12,
@@ -306,6 +308,25 @@ export class Neck3D {
     }
   }
 
+  // sposta la corda s di 'amount' unità di lato, con il punto più lontano in xFinger
+  bendString(s, xFinger, amount) {
+    const st = this.strings[s];
+    const key = xFinger.toFixed(2) + ':' + amount.toFixed(3);
+    if (st.userData.bendKey === key) return;
+    st.userData.bendKey = key;
+    const pos = st.geometry.attributes.position;
+    const base = st.geometry.userData.base;
+    const dir = s <= 3 ? 1 : -1;                     // +z = lato dei bassi
+    const xBridge = SCALE;
+    for (let k = 0; k < pos.count; k++) {
+      const lx = base[k * 3], wx = st.position.x + lx;
+      let d = 0;
+      if (amount > 0) d = wx < xFinger ? Math.max(0, wx / xFinger) : Math.max(0, (xBridge - wx) / (xBridge - xFinger));
+      pos.array[k * 3 + 2] = base[k * 3 + 2] + dir * amount * d;
+    }
+    pos.needsUpdate = true;
+  }
+
   resize(w, h) {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -403,6 +424,23 @@ export class Neck3D {
       sp.material.opacity = hot ? 1 : Math.max(0.15, 0.85 - d / 16);
       sp.scale.setScalar(hot ? 2.1 : 1.5);
     });
+
+    // bend: la corda si sposta di lato (cantini verso i bassi, bassi verso i cantini),
+    // al massimo sotto il dito e a zero al capotasto e al ponte; poi torna giù
+    for (let s2 = 0; s2 < 6; s2++) this.bendString(s2, 0, 0);
+    if (!before && steps[i]) {
+      const prev = steps[i - 1];
+      steps[i].notes.forEach(nn => {
+        if (nn.bendTo == null) return;
+        const amt = Math.min(1, u / 0.45);           // sale nella prima metà del passo
+        this.bendString(nn.string, noteX(nn.fret), (nn.bendTo - nn.fret) * 0.42 * amt * amt * (3 - 2 * amt));
+      });
+      if (prev) prev.notes.forEach(nn => {
+        if (nn.bendTo == null || steps[i].notes.some(c => c.string === nn.string)) return;
+        const rel = Math.max(0, 1 - u / 0.35);       // rilascio all'inizio del passo dopo
+        if (rel > 0) this.bendString(nn.string, noteX(nn.fret), (nn.bendTo - nn.fret) * 0.42 * rel);
+      });
+    }
 
     // corde che si illuminano quando vengono suonate
     this.strings.forEach((st, s) => {
