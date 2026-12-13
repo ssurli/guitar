@@ -85,9 +85,13 @@ const CAM = { pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.
 // viste: «Video» (diagonale ripida, come i video social) e «Seduto» (manico più disteso
 // e appena inclinato, come guardarlo dalla posizione di chi suona; l'ordine delle corde resta quello della tab)
 export const VIEWS = {
-  video: { label: 'Video', pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04] },
-  seduto: { label: 'Seduto', pos: [22, 18, 15], look: [-5, 0, 0], up: [0.2, 1, 0], off: [0.12, 0.05] },
+  // wide: la stessa vista su uno schermo orizzontale (PC), con il manico che riempie la larghezza
+  video: { label: 'Video', pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04],
+    wide: { pos: [12, 17, 15], look: [0, 0, 0], up: [0, 1, 0], off: [0.05, 0.06] } },
+  seduto: { label: 'Seduto', pos: [22, 18, 15], look: [-5, 0, 0], up: [0.2, 1, 0], off: [0.12, 0.05],
+    wide: { pos: [9, 15, 15], look: [2, 0, 0], up: [0.1, 1, 0], off: [0, 0.06] } },
 };
+const CAM_FROM_URL = !!new URLSearchParams(location.search).get('cam');
 try { Object.assign(CAM, JSON.parse(new URLSearchParams(location.search).get('cam') || '{}')); } catch (e) { /* default */ }
 
 export class Neck3D {
@@ -233,7 +237,7 @@ export class Neck3D {
     const thick = [0.035, 0.045, 0.06, 0.075, 0.09, 0.105];
     for (let s = 0; s < 6; s++) {
       const a = new THREE.Vector3(-0.2, STRING_Y, stringZ(s, -0.2));
-      const b = new THREE.Vector3(X_END + 6, STRING_Y, stringZ(s, X_END + 6));
+      const b = new THREE.Vector3(SCALE + 0.4, STRING_Y, stringZ(s, SCALE + 0.4));   // fino al ponte
       const len = a.distanceTo(b);
       // molti segmenti in lunghezza: servono per piegare la corda durante i bend
       const geo = new THREE.CylinderGeometry(thick[s], thick[s], len, 8, 160);
@@ -256,7 +260,57 @@ export class Neck3D {
       this.strings.push(m);
     }
     this.buildHeadstock(g);
+    this.buildBody(g);
     this.scene.add(g);
+  }
+
+  // corpo superstrat: rosso metallizzato lucido, un humbucker al ponte, ponte cromato, manopola del volume.
+  // Si vede quando si suona sui tasti alti e dà la misura della chitarra intera.
+  buildBody(g) {
+    const TOP = -0.95, DEPTH = 4;
+    const sh = new THREE.Shape();                 // piano (x, y) con y = -z: y > 0 è il lato dei cantini
+    sh.moveTo(42, 3.2);
+    sh.bezierCurveTo(41, 6, 38.5, 7.5, 39, 8.6);       // corno dei cantini, più corto (accesso ai tasti alti)
+    sh.bezierCurveTo(40, 11.2, 48, 11, 58, 14);
+    sh.bezierCurveTo(68, 15.6, 78, 13, 78.5, 7);
+    sh.bezierCurveTo(80.5, 2, 80.5, -2, 78.5, -7);
+    sh.bezierCurveTo(78, -13, 68, -15.6, 58, -14);
+    sh.bezierCurveTo(48, -12.6, 35, -12.4, 33, -9.2);   // corno dei bassi, più lungo
+    sh.bezierCurveTo(31.4, -6.4, 37.5, -4.6, 40, -3.2);
+    sh.lineTo(42, 3.2);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: DEPTH, bevelEnabled: true, bevelThickness: 0.7, bevelSize: 0.7, bevelSegments: 5, curveSegments: 40 });
+    geo.rotateX(-Math.PI / 2);                    // (x, y, z) -> (x, z, -y): piano xy -> xz, estrusione verso l'alto
+    geo.translate(0, TOP - DEPTH - 0.7, 0);
+    const paint = new THREE.MeshPhysicalMaterial({ color: 0xa0101c, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
+    const body = new THREE.Mesh(geo, paint);
+    body.receiveShadow = true;
+    g.add(body);
+    const top = TOP + 0.02;
+    const black = new THREE.MeshStandardMaterial({ color: 0x0c0b0d, roughness: 0.45 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe8e8ee, metalness: 1, roughness: 0.15 });
+    // humbucker al ponte: cornice, due bobine, poli
+    const ring = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.3, 8.2), black);
+    ring.position.set(55.5, top + 0.15, 0); g.add(ring);
+    [-0.7, 0.7].forEach(dx => {
+      const coil = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.5, 7), new THREE.MeshStandardMaterial({ color: 0x18161a, roughness: 0.35 }));
+      coil.position.set(55.5 + dx, top + 0.42, 0); coil.castShadow = true; g.add(coil);
+      for (let k = 0; k < 6; k++) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), chrome);
+        pole.position.set(55.5 + dx, top + 0.7, stringZ(k, 55.5)); g.add(pole);
+      }
+    });
+    // ponte: piastra e sellette, le corde finiscono qui
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 8.4), chrome);
+    plate.position.set(SCALE + 1.6, top + 0.18, 0); plate.receiveShadow = true; g.add(plate);
+    for (let k = 0; k < 6; k++) {
+      const sad = new THREE.Mesh(new THREE.BoxGeometry(1.3, STRING_Y - top - 0.3, 0.62), chrome);
+      sad.position.set(SCALE + 0.2, (STRING_Y + top) / 2 - 0.05, stringZ(k, SCALE)); sad.castShadow = true; g.add(sad);
+    }
+    // manopola del volume, sul lato dei cantini
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 0.9, 24), black);
+    knob.position.set(67, top + 0.45, -8.5); knob.castShadow = true; g.add(knob);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.05, 20), chrome);
+    cap.position.set(67, top + 0.92, -8.5); g.add(cap);
   }
 
   // paletta 6 in linea (stile superstrat): acero, meccaniche sul lato dei bassi,
@@ -458,6 +512,7 @@ export class Neck3D {
 
   resize(w, h) {
     this.w = w; this.h = h;
+    this.applyView();
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // sposta l'inquadratura: il manico sale a sinistra e lascia libero il basso a destra,
@@ -467,9 +522,15 @@ export class Neck3D {
   }
 
   setView(name) {
-    const v = VIEWS[name] || VIEWS.video;
-    CAM.pos = v.pos; CAM.look = v.look; CAM.up = v.up; CAM.off = v.off;
+    this.view = name;
     if (this.w) this.resize(this.w, this.h);
+  }
+
+  applyView() {
+    if (CAM_FROM_URL) return;
+    const base = VIEWS[this.view] || VIEWS.video;
+    const v = this.w > this.h * 1.1 && base.wide ? base.wide : base;
+    CAM.pos = v.pos; CAM.look = v.look; CAM.up = v.up; CAM.off = v.off;
   }
 
   pluckString(s) { this.stringGlow[s] = 1; }
