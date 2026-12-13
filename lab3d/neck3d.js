@@ -630,7 +630,7 @@ export class Neck3D {
     // plettro: va solo sulle note plettrate; nel legato e nel tapping resta fermo (e sbiadito)
     // sull'ultima nota plettrata, poi salta alla prossima. Negli sweep scivola senza saltare.
     const how = k => (steps[k] && steps[k].notes[0].how) || 'pick';
-    const picked = k => /pick|sweep/.test(how(k));
+    const picked = k => /pick|sweep/.test(how(k)) && !steps[k].notes[0].sustain;
     let pa = -1;
     for (let k = i; k >= 0; k--) if (picked(k)) { pa = k; break; }
     const nextPicked = i + 1 < n && picked(i + 1);
@@ -784,7 +784,9 @@ export class Neck3D {
 
     // spostamento laterale della corda in bend sotto il dito (stessa curva di bendString più giù)
     const bendOff = nn => {
-      if (before || nn.bendTo == null) return 0;
+      if (before) return 0;
+      if (nn.bendHeld != null) return (nn.string <= 3 ? 1 : -1) * (nn.bendHeld - nn.fret) * 0.42;
+      if (nn.bendTo == null) return 0;
       const amt = Math.min(1, u / 0.45);
       return (nn.string <= 3 ? 1 : -1) * (nn.bendTo - nn.fret) * 0.42 * amt * amt * (3 - 2 * amt);
     };
@@ -852,6 +854,13 @@ export class Neck3D {
     if (!before && steps[i]) {
       const prev = steps[i - 1];
       steps[i].notes.forEach(nn => {
+        if (nn.bendHeld != null) {                   // bend tenuto: la corda resta su
+          const hamt = (nn.bendHeld - nn.fret) * 0.42, hdir = nn.string <= 3 ? 1 : -1;
+          this.bendString(nn.string, NX(nn), hamt);
+          this.bendString(nn.string + hdir, NX(nn), hamt * 0.45, hdir);
+          this.bendString(nn.string + 2 * hdir, NX(nn), hamt * 0.15, hdir);
+          return;
+        }
         if (nn.bendTo == null) return;
         const amt = Math.min(1, u / 0.45);           // sale nella prima metà del passo
         const bamt = (nn.bendTo - nn.fret) * 0.42 * amt * amt * (3 - 2 * amt);
@@ -862,10 +871,11 @@ export class Neck3D {
         this.bendString(nn.string + 2 * bdir, NX(nn), bamt * 0.15, bdir);
       });
       if (prev) prev.notes.forEach(nn => {
-        if (nn.bendTo == null || steps[i].notes.some(c => c.string === nn.string)) return;
+        const bt = nn.bendTo != null ? nn.bendTo : nn.bendHeld;
+        if (bt == null || steps[i].notes.some(c => c.string === nn.string)) return;
         const rel = Math.max(0, 1 - u / 0.35);       // rilascio all'inizio del passo dopo
         if (rel > 0) {
-          const ramt = (nn.bendTo - nn.fret) * 0.42 * rel, rdir = nn.string <= 3 ? 1 : -1;
+          const ramt = (bt - nn.fret) * 0.42 * rel, rdir = nn.string <= 3 ? 1 : -1;
           this.bendString(nn.string, NX(nn), ramt);
           this.bendString(nn.string + rdir, NX(nn), ramt * 0.45, rdir);
           this.bendString(nn.string + 2 * rdir, NX(nn), ramt * 0.15, rdir);

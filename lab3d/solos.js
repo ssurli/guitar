@@ -1,0 +1,55 @@
+// Assoli per il manico 3D, scritti in una tab compatta. Ogni gettone è un sedicesimo:
+//   [T]<corda><tasto>[b<arrivo>][h|p|~][:durata]
+//   corda: e B G D A E · T = tapping · b15 = bend fino al 15 · h/p = hammer-on/pull-off
+//   verso la nota dopo · ~ = vibrato · :6 = la nota dura 6 sedicesimi (le altre 1)
+// Le battute sono separate da «|». La base (accordi) va avanti di una battuta ogni 16 sedicesimi.
+
+const SM = { e: 0, B: 1, G: 2, D: 3, A: 4, E: 5 };
+
+export function parseSolo(text) {
+  const steps = [];
+  text.split('|').forEach(bar => bar.trim().split(/\s+/).filter(Boolean).forEach(tok => {
+    const m = /^(T?)([eBGDAE])(\d{1,2})(?:b(\d{1,2}))?([hp~])?(?::(\d+))?$/.exec(tok);
+    if (!m) throw new Error('Gettone non valido nella tab: ' + tok);
+    const note = { string: SM[m[2]], fret: +m[3] };
+    if (m[1]) note.tap = true;
+    if (m[4]) { note.bendTo = +m[4]; note.tech = 'b'; }
+    if (m[5]) note.tech = m[5];
+    const len = m[6] ? +m[6] : 1;
+    steps.push({ notes: [note] });
+    // la nota tenuta: passi senza nuova plettrata, la corda resta (anche piegata, nel bend)
+    for (let k = 1; k < len; k++) steps.push({ notes: [{ string: note.string, fret: note.fret, sustain: true, bendHeld: note.bendTo }] });
+  }));
+  return steps;
+}
+
+// Assolo ORIGINALE in stile neoclassico anni '80 (re minore armonica: Re Mi Fa Sol La Sib Do#),
+// scritto per questo progetto: non riprende frasi di brani esistenti.
+// Base: Rem – Sib – Do – La, due giri, 8 battute in 4/4.
+export const SOLOS = [
+  {
+    id: 'solo:neo',
+    title: 'Assolo neoclassico in Re minore (originale)',
+    bpmMid: 100,
+    subdiv: 2,                         // sedicesimi
+    backing: ['Dm', 'Bb', 'C', 'A', 'Dm', 'Bb', 'C', 'A'],
+    tab: [
+      // Rem: bend tenuto, discesa in legato
+      'B13b15:6 e13p e12p e10 B13p B11p B10 G12p G10 D12:2',
+      // Sib: arpeggio in sweep su cinque corde e ritorno, poi nota lunga col vibrato
+      'A13 D12 G10 B11 e10h e13p e10 B11 G10 D12 A13~:6',
+      // Do: tapping sul si (Do Sol Mi), l'ultimo giro sale al Mi
+      'TB13p B8p B5h B8 TB13p B8p B5h B8 TB13p B8p B5h B8 TB17p B8p B5h B8',
+      // La: discesa in frigio dominante (con il Do#), chiusa sul La
+      'e17p e15p e13p e12 B15p B14 B11p B10 G12p G10p G9 D12p D11 A12~:3',
+      // Rem: arpeggio in sweep su sei corde, su e giù, poi Re col vibrato
+      'A17 D15 G14 B15 e13 e17 e13 B15 G14 D15 A17 B15~:5',
+      // Sib: pedale sul Sib (si 11), note alternate plettrate
+      'B18 B11 B15 B11 B13 B11 B15 B11 B18 B11 B20 B11 B18 B11 B15 B11',
+      // Do: salita a tre note per corda in legato e ridiscesa
+      'D10h D12h D14 G10h G12h G14 B11h B13h B15 e12h e13h e15 e17p e15p e13p e12',
+      // La: Do# acuto, pull-off al La, bend dal Re al Mi, La finale col vibrato
+      'e21p:4 e17:4 B15b17:4 e17~:4',
+    ].join(' | '),
+  },
+];

@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <!-- ?v=: a ogni rilascio cambia il numero, così il browser non mescola file vecchi e nuovi -->
-<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=59", "./neck3d.js": "./neck3d.js?v=59", "./exercises.js": "./exercises.js?v=59", "./audio.js": "./audio.js?v=59", "./tabstrip.js": "./tabstrip.js?v=59", "./lucca-sky.js": "./lucca-sky.js?v=59", "./backgrounds.js": "./backgrounds.js?v=59" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=60", "./neck3d.js": "./neck3d.js?v=60", "./exercises.js": "./exercises.js?v=60", "./audio.js": "./audio.js?v=60", "./tabstrip.js": "./tabstrip.js?v=60", "./lucca-sky.js": "./lucca-sky.js?v=60", "./backgrounds.js": "./backgrounds.js?v=60", "./solos.js": "./solos.js?v=60" } }</script>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -54,6 +54,14 @@
     .controls input[type=range] { width: 110px; }
     .meta { display: none; }
   }
+  .controls button#rec { background: #b91c1c; border-color: #ef4444; color: #fff; font-weight: 700; }
+  #rec-msg { font-size: 13px; color: #fbbf24; text-align: center; min-height: 1em; margin: 0; }
+  #rec-msg:empty { display: none; }
+  /* durante la registrazione del clip: palco sempre verticale 9:16, come il video */
+  body.rec #stage { width: auto !important; height: min(84dvh, calc((100vw - 24px) * 16 / 9)) !important; aspect-ratio: 9 / 16 !important; border-radius: 0; }
+  body.rec #tab { height: 18% !important; }
+  body.rec .nextbox, body.rec .zoom { top: calc(38px + 18% + 8px) !important; }
+  body.rec .zoom { display: none; }
   .meta { text-align: center; font-size: 12px; opacity: .7; max-width: 560px; }
   .meta a { color: #fbbf24; }
 </style>
@@ -75,9 +83,11 @@
     <label>Suono <select id="tone" aria-label="Suono"></select></label>
     <label>Vista <select id="view" aria-label="Vista"></select></label>
     <label>Sfondo <select id="bg" aria-label="Sfondo"></select></label>
+    <button id="rec" title="Registra un video verticale 9:16 (manico, tab e audio con la base) e lo scarica">⏺ Clip</button>
     <label title="La telecamera segue le note come una ripresa: gira e si allontana nei cambi di posizione"><input id="regia" type="checkbox" checked> Regia</label>
   </div>
+  <p id="rec-msg" aria-live="polite"></p>
   <p class="meta"><b id="ex-title"></b><br>Prototipo: una vista 3D degli esercizi di Tecnica. Usa gli stessi esercizi dell'app. <a href="../">Torna all'app</a></p>
-  <script type="module" src="main.js?v=59"></script>
+  <script type="module" src="main.js?v=60"></script>
 </body>
 </html>

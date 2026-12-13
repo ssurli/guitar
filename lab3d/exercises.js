@@ -23,6 +23,8 @@ function sliceBlock(src, startMarker, endMarker) {
   return src.slice(a, b + endMarker.length);
 }
 
+import { SOLOS, parseSolo } from './solos.js';
+
 export async function loadExercises(url = '../index.html') {
   const res = await fetch(url);
   if (!res.ok) throw new Error('Impossibile leggere ' + url);
@@ -48,6 +50,8 @@ export async function loadExercises(url = '../index.html') {
     list.push({ id: 'sweep:' + i, cat: 'sweep', catName: 'Sweep picking', title: 'Sweep ' + sh.name + ' in ' + KEYS[keyIdx],
       bpmMid: 80, subdiv: 4, steps: seq.map((n, k) => ({ notes: [{ ...n, i: k }] })) });
   });
+  // assoli con base (per i clip): in cima alla lista
+  SOLOS.slice().reverse().forEach(so => list.unshift({ ...so, cat: 'solo', catName: 'Assoli con base', steps: parseSolo(so.tab) }));
   // sequenza passata da un Play qualsiasi dell'app (?seq=1, vedi js/play3d.js)
   if (new URLSearchParams(location.search).get('seq') === '1') {
     try {
@@ -86,6 +90,10 @@ export function toSteps(ex, parse) {
 export function markHow(steps, ex) {
   let prev = null;
   steps.forEach(st => st.notes.forEach(n => {
+    if (n.sustain) {                     // nota tenuta: stessa tecnica di quella da cui viene
+      n.how = prev ? prev.how : 'pick'; if (prev && prev.legato) n.legato = prev.legato;
+      return;
+    }
     if (n.tap) n.how = 'tap';
     else if (prev && prev.string === n.string && /[hp]/.test(prev.tech || '')) n.how = 'legato';
     else n.how = ex && ex.cat === 'sweep' ? 'sweep' : 'pick';

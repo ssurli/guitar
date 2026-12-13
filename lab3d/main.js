@@ -1,12 +1,14 @@
 import { loadExercises, toSteps } from './exercises.js';
-import { audioCtx, pluck, pluckBend, hz, setTone, TONES } from './audio.js';
+import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, clickAt, audioStreamDest } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
 const NAMES = ['e', 'B', 'G', 'D', 'A', 'E'];
-const LEAD_IN = 2;        // passi di attesa prima della prima nota
-const TAIL = 3;           // passi di pausa a fine giro, prima di ricominciare
+// passi di attesa prima della prima nota e di pausa a fine giro; con la base: una battuta
+// di conteggio prima e una battuta di accordo finale dopo
+let LEAD_IN = 2;
+let TAIL = 3;
 
 const state = {
   list: [], parse: null, ex: null, steps: [],
@@ -50,6 +52,7 @@ async function init() {
   sel.value = start >= 0 ? start : 0;
   sel.addEventListener('change', () => { stop(); choose(+sel.value); });
   $('play').addEventListener('click', () => state.playing ? stop() : play());
+  $('rec').addEventListener('click', () => rec ? finishClip(false) : startClip());
   // suono: pulito / crunch / lead, ricordato fra una visita e l'altra
   const toneSel = $('tone');
   Object.entries(TONES).forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t.label; toneSel.appendChild(o); });
@@ -119,6 +122,8 @@ function setZoom(z) {
 function choose(i) {
   state.ex = state.list[i];
   state.steps = toSteps(state.ex, state.parse);
+  LEAD_IN = state.ex.backing ? 16 : 2;
+  TAIL = state.ex.backing ? 20 : 3;
   $('ex-title').textContent = state.ex.title;
   $('ex-cat').textContent = state.ex.catName;
   $('bpm').value = state.ex.bpmMid || 90;
@@ -140,13 +145,14 @@ function play() {
   const c = audioCtx();
   state.playing = true;
   state.t0 = c.currentTime + 0.05;
-  state.scheduled = -1; state.lastIdx = -1;
+  state.scheduled = -1; state.lastIdx = -1; state.backed = null;
   $('play').textContent = '■ Stop';
 }
 
 function stop() {
   state.playing = false;
   $('play').textContent = '▶ Play';
+  if (rec) finishClip(true);
 }
 
 // posizione in passi (frazionaria): <0 durante l'attesa iniziale
@@ -162,6 +168,7 @@ function position() {
       // a ogni giro si riparte da capo: nessun passo del nuovo giro è già prenotato
       state.scheduled = -1;
       state.lastIdx = -1;
+      state.backed = null;
       p -= k * len;
     } else { stop(); return state.steps.length - 1; }
   }
@@ -173,16 +180,120 @@ function schedule() {
   if (!state.playing) return;
   const c = audioCtx();
   const ahead = c.currentTime + 0.2;
-  for (let i = state.scheduled + 1; i < state.steps.length; i++) {
+  const steps = state.steps, ex = state.ex, back = ex && ex.backing;
+  // base: dal conteggio (passi negativi) fino all'accordo finale
+  if (back) {
+    const from = state.backed == null ? -LEAD_IN : state.backed + 1;
+    for (let i = from; i <= steps.length; i++) {
+      const t = state.t0 + (i + LEAD_IN) * state.step;
+      if (t > ahead) break;
+      if (i < 0) { if ((i + LEAD_IN) % 4 === 0) clickAt(t); }
+      else if (i < steps.length) backingStep(i, t, back[Math.floor(i / 16) % back.length], state.step);
+      else backingStep(0, t, back[0], state.step * 1.25);   // accordo finale sulla tonica
+      state.backed = i;
+    }
+  }
+  for (let i = state.scheduled + 1; i < steps.length; i++) {
     const t = state.t0 + (i + LEAD_IN) * state.step;
     if (t > ahead) break;
-    state.steps[i].notes.forEach(n => {
+    steps[i].notes.forEach(n => {
+      if (n.sustain) return;                      // nota tenuta: suona già dal passo prima
+      let held = 0;                               // passi tenuti dopo questo
+      while (steps[i + held + 1] && steps[i + held + 1].notes[0].sustain && steps[i + held + 1].notes[0].string === n.string) held++;
+      const dur = held ? (held + 1) * state.step + 0.15 : Math.min(1.6, state.step * 2.6);
       if (n.bendTo != null) {
-        pluckBend(hz(n.string, n.fret), hz(n.string, n.bendTo), t, state.step * 0.45, Math.min(1.6, state.step * 2.6), n.string);
-      } else pluck(hz(n.string, n.fret), t, Math.min(1.6, state.step * 2.6), n.how !== 'pick', n.string);
+        pluckBend(hz(n.string, n.fret), hz(n.string, n.bendTo), t, state.step * (held ? 1.6 : 0.45), dur, n.string);
+      } else pluck(hz(n.string, n.fret), t, dur, n.how !== 'pick' && n.how !== 'sweep', n.string);
     });
     state.scheduled = i;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Clip verticale per i social: il palco passa a 9:16, ogni fotogramma (manico + tab + scritte)
+// si ricompone su una tela 1080×1920 e si registra con l'audio (chitarra + base) in un file.
+let rec = null;
+function pickMime() {
+  const C = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return C.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+function startClip() {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    $('rec-msg').textContent = 'Questo browser non sa registrare video: usa Chrome o Edge.';
+    return;
+  }
+  stop();
+  document.body.classList.add('rec');
+  const out = document.createElement('canvas'); out.width = 1080; out.height = 1920;
+  const mime = pickMime();
+  const stream = out.captureStream(30);
+  const a = audioStreamDest().stream.getAudioTracks()[0];
+  if (a) stream.addTrack(a);
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6, audioBitsPerSecond: 192e3 } : undefined);
+  const chunks = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec = { out, g: out.getContext('2d'), mr, chunks, mime: mr.mimeType || mime, loop: $('loop').checked, icon: new Image() };
+  rec.icon.src = '../favicon.svg';
+  $('loop').checked = false;
+  $('rec').textContent = '■ Ferma clip';
+  $('rec-msg').textContent = 'Registrazione in corso: lascia la pagina aperta fino alla fine.';
+  onResize();
+  // un attimo per far assestare palco e telecamera, poi via dall'inizio
+  setTimeout(() => { if (!rec) return; mr.start(500); play(); }, 600);
+}
+function finishClip(ended) {
+  const r = rec; if (!r) return;
+  rec = null;
+  const done = () => {
+    document.body.classList.remove('rec');
+    $('loop').checked = r.loop;
+    $('rec').textContent = '⏺ Clip';
+    onResize();
+  };
+  if (r.mr.state === 'inactive') { done(); $('rec-msg').textContent = ''; return; }
+  // mezzo secondo in più a fine brano, così la coda dell'accordo entra nel video
+  setTimeout(() => {
+    r.mr.onstop = () => {
+      done();
+      const type = (r.mime || 'video/webm').split(';')[0];
+      const blob = new Blob(r.chunks, { type });
+      const name = 'assolo-3d-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + (type.includes('mp4') ? '.mp4' : '.webm');
+      const url = URL.createObjectURL(blob);
+      const aEl = document.createElement('a'); aEl.href = url; aEl.download = name; document.body.appendChild(aEl); aEl.click(); aEl.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      $('rec-msg').textContent = 'Clip salvato: ' + name + (type.includes('mp4') ? '' : ' (WebM: Instagram lo vuole in MP4, vedi le note)');
+      window.__lastClip = { size: blob.size, type, name };
+    };
+    try { r.mr.stop(); } catch (e) { done(); }
+  }, ended ? 500 : 0);
+}
+function composeClip(pos) {
+  const { g, out } = rec, W = out.width, H = out.height;
+  const sr = stage.getBoundingClientRect(), k = W / sr.width;
+  g.fillStyle = '#0d0a10'; g.fillRect(0, 0, W, H);
+  g.drawImage($('gl'), 0, 0, W, H);
+  const tr = $('tab').getBoundingClientRect();
+  g.drawImage($('tab'), (tr.left - sr.left) * k, (tr.top - sr.top) * k, tr.width * k, tr.height * k);
+  g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10;
+  g.fillStyle = '#fff';
+  const top = 40;
+  if (rec.icon.complete && rec.icon.naturalWidth) g.drawImage(rec.icon, 40, top - 22, 44, 44);
+  g.font = '700 38px Inter, system-ui, sans-serif'; g.textAlign = 'left';
+  g.fillText('Guitar Improv Lab', 96, top);
+  // prossima nota, sotto la tab
+  const ny = (tr.bottom - sr.top) * k + 50;
+  g.font = '400 24px "Space Mono", monospace'; g.globalAlpha = 0.75; g.fillText('PROSSIMA', 40, ny); g.globalAlpha = 1;
+  g.font = '700 46px "Space Mono", monospace'; g.fillText($('next').textContent, 200, ny);
+  // titolo e indirizzo in basso
+  g.textAlign = 'center';
+  g.font = '700 40px Inter, system-ui, sans-serif';
+  g.fillText(state.ex.title.replace(/ \(originale\)$/, ''), W / 2, H - 150);
+  g.font = '400 30px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85;
+  g.fillText('Assolo originale · manico 3D', W / 2, H - 102);
+  g.fillStyle = '#fbbf24'; g.font = '700 34px "Space Mono", monospace'; g.globalAlpha = 1;
+  g.fillText('ssurli.github.io/guitar', W / 2, H - 54);
+  g.shadowBlur = 0;
+  void pos;
 }
 
 async function neckViews() {
@@ -197,18 +308,23 @@ function frame(now) {
   const idx = Math.floor(pos);
   if (state.playing && idx !== state.lastIdx && idx >= 0 && idx < state.steps.length) {
     state.lastIdx = idx;
-    if (neck) state.steps[idx].notes.forEach(n => neck.pluckString(n.string));
+    if (neck) state.steps[idx].notes.forEach(n => { if (!n.sustain) neck.pluckString(n.string); });
   }
   const nx = state.steps[Math.max(0, idx + 1)];
   $('next').textContent = nx ? nx.notes.map(n => NAMES[n.string] + '·' + n.fret).join(' + ') : '–';
   if (neck) neck.update(state.steps, pos, dt);
   tab.draw(state.steps, pos);
+  if (rec && rec.mr.state === 'recording') composeClip(pos);
   requestAnimationFrame(frame);
 }
 
 function onResize() {
   const r = stage.getBoundingClientRect();
-  if (neck) neck.resize(r.width, r.height);
+  if (neck) {
+    // nel clip il manico si disegna a 1080 punti di larghezza, come il video
+    neck.renderer.setPixelRatio(rec ? 1080 / r.width : Math.min(2, window.devicePixelRatio || 1));
+    neck.resize(r.width, r.height);
+  }
   const tr = $('tab').getBoundingClientRect();
   tab.resize(tr.width, tr.height);
 }
