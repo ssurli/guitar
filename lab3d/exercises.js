@@ -92,5 +92,13 @@ export function markHow(steps, ex) {
     if (n.how === 'legato') n.legato = prev.tech;          // 'h' o 'p'
     prev = n;
   }));
+  // corde a vuoto: si mostrano poco oltre la nota tastata più alta lì vicino (verso i pickup),
+  // non sul capotasto; senza note tastate vicine, al 3° tasto
+  steps.forEach((st, i) => st.notes.forEach(n => {
+    if (n.fret !== 0) return;
+    let hi = 0;
+    for (let k = Math.max(0, i - 4); k < Math.min(steps.length, i + 5); k++) steps[k].notes.forEach(m => { hi = Math.max(hi, m.fret); });
+    n.showAt = hi > 0 ? Math.min(22, hi + 1.5) : 3;
+  }));
   return steps;
 }

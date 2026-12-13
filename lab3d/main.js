@@ -89,13 +89,13 @@ async function init() {
     };
     viewSel.addEventListener('change', applyView);
     applyView();
-    // sfondo: Studio scuro (predefinito), Palco, Tramonto, Lucca
+    // sfondo: Palco (predefinito, scelto dall'utente), Studio scuro, Tramonto, Lucca
     const bgSel = $('bg');
     import('./neck3d.js').then(m => {
       const BG = m.BACKGROUNDS || {};
       Object.entries(BG).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.label; bgSel.appendChild(o); });
       const saved = localStorage.getItem('lab3d.bg');
-      bgSel.value = BG[saved] ? saved : 'studio';
+      bgSel.value = BG[saved] ? saved : 'palco';
       const applyBg = () => {
         if (neck && neck.setBackground) neck.setBackground(bgSel.value);
         try { localStorage.setItem('lab3d.bg', bgSel.value); } catch (e) { /* storage non disponibile */ }

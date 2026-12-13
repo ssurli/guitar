@@ -1,4 +1,4 @@
-// Tab scorrevole in basso: sei corde colorate, numeri dei tasti e linea del tempo
+// Tab scorrevole in alto: sei corde colorate, numeri dei tasti e linea del tempo
 // fissa; la tab scorre sotto la linea.
 import { STRING_COLORS } from './neck3d.js';
 
@@ -22,29 +22,32 @@ export class TabStrip {
   draw(steps, pos) {
     const { g, w, h } = this;
     g.clearRect(0, 0, w, h);
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, 'rgba(12,8,14,0.78)');
-    bg.addColorStop(1, 'rgba(12,8,14,0.35)');
-    g.fillStyle = bg;
+    // pannello pieno: il manico e lo sfondo non passano più sotto i numeri
+    g.fillStyle = 'rgba(9,7,13,0.93)';
     g.fillRect(0, 0, w, h);
-    const top = 20, gap = (h - 32) / 5, left = 22;
+    g.fillStyle = 'rgba(255,255,255,0.08)';
+    g.fillRect(0, h - 1, w, 1);
+    const top = Math.max(14, h * 0.13), gap = (h - top * 2) / 5, left = 26;
+    const fs = Math.round(Math.max(11, Math.min(19, gap * 0.78)));   // testo che cresce con lo schermo
+    this.pxPerStep = Math.max(38, fs * 3.1);
     const head = w * 0.3;
     const x0 = head - Math.max(0, pos) * this.pxPerStep;
 
     for (let s = 0; s < 6; s++) {
       const y = top + s * gap;
       g.strokeStyle = STRING_COLORS[s];
-      g.globalAlpha = 0.55;
-      g.lineWidth = 1.2;
+      g.globalAlpha = 0.7;
+      g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(left, y); g.lineTo(w, y); g.stroke();
       g.globalAlpha = 1;
       g.fillStyle = STRING_COLORS[s];
-      g.font = 'bold 10px "Space Mono", ui-monospace, monospace';
+      g.font = `bold ${Math.round(fs * 0.8)}px "Space Mono", ui-monospace, monospace`;
       g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillText(NAMES[s], 6, y);
     }
 
-    g.font = 'bold 12px "Space Mono", ui-monospace, monospace';
+    const FONT = `bold ${fs}px "Space Mono", ui-monospace, monospace`;
+    g.font = FONT;
     g.textAlign = 'center';
     steps.forEach((st, i) => {
       const x = x0 + i * this.pxPerStep;
@@ -54,23 +57,29 @@ export class TabStrip {
         const y = top + n.string * gap;
         const tech = n.tech && n.tech !== 'b' && n.tech !== '~' ? n.tech : '';
         const label = (n.tap ? 'T' : '') + n.fret + tech;
-        const tw = g.measureText(label).width + 6;
-        g.fillStyle = 'rgba(12,8,14,0.95)';
-        g.fillRect(x - tw / 2, y - 7, tw, 14);
-        g.globalAlpha = past ? 0.45 : 1;
-        const col = i === Math.floor(pos) ? '#fbbf24' : STRING_COLORS[n.string];
+        const tw = g.measureText(label).width + fs * 0.7, th = fs * 1.35;
+        const isCur = i === Math.floor(pos);
+        g.globalAlpha = past ? 0.4 : 1;
+        // ogni nota in una «pillola» scura bordata del colore della corda; la corrente è gialla piena
+        g.fillStyle = isCur ? '#fbbf24' : '#15101c';
+        g.strokeStyle = isCur ? '#fbbf24' : STRING_COLORS[n.string];
+        g.lineWidth = 1.5;
+        g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2); g.fill(); g.stroke();
+        const col = isCur ? '#1a1208' : '#ffffff';
         g.fillStyle = col;
         g.fillText(label, x, y + 1);
-        g.strokeStyle = col; g.lineWidth = 1.4;
+        g.strokeStyle = isCur ? '#fbbf24' : STRING_COLORS[n.string];
+        g.lineWidth = 1.6;
         const ex = x + tw / 2 + 1;
         if (n.bendTo != null) {          // bend: freccia che sale e ampiezza (½, full, 1½)
           const amt = n.bendTo - n.fret;
           const txt = amt === 1 ? '½' : amt === 2 ? 'full' : amt === 3 ? '1½' : String(amt / 2);
           g.beginPath(); g.moveTo(ex, y); g.quadraticCurveTo(ex + 9, y, ex + 9, y - 11); g.stroke();
           g.beginPath(); g.moveTo(ex + 6, y - 8); g.lineTo(ex + 9, y - 12); g.lineTo(ex + 12, y - 8); g.stroke();
-          g.font = 'bold 9px "Space Mono", ui-monospace, monospace';
+          g.font = `bold ${Math.round(fs * 0.75)}px "Space Mono", ui-monospace, monospace`;
+          g.fillStyle = '#fbbf24';
           g.fillText(txt, ex + 9, y - 17);
-          g.font = 'bold 12px "Space Mono", ui-monospace, monospace';
+          g.font = FONT;
         } else if (n.tech === '~') {    // vibrato: linea ondulata
           g.beginPath();
           for (let k = 0; k <= 16; k++) g.lineTo(ex + k, y - 9 + Math.sin(k * 1.2) * 2);
@@ -81,7 +90,7 @@ export class TabStrip {
     });
 
     g.strokeStyle = '#f59e0b';
-    g.lineWidth = 2;
+    g.lineWidth = 2.5;
     g.beginPath(); g.moveTo(head, 2); g.lineTo(head, h - 2); g.stroke();
   }
 }

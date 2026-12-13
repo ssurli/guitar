@@ -18,6 +18,9 @@ const X_END = fretX(FRETS) + 1.6;
 const widthAt = x => W_NUT + (W_END - W_NUT) * Math.max(0, x) / X_END;
 // dove si appoggia il dito: poco prima del tasto metallico
 export const noteX = f => f === 0 ? -0.9 : fretX(f) - (fretX(f) - fretX(f - 1)) * 0.38;
+// x di una nota sul manico. Le corde a vuoto non si disegnano sul capotasto (lì la mano non
+// va): si mostrano sulla corda poco oltre la nota più alta lì vicino, verso i pickup (showAt).
+const NX = nn => noteX(nn.fret === 0 && nn.showAt != null ? nn.showAt : nn.fret);
 export function stringZ(s, x) {
   const spread = widthAt(x) - 0.75;
   return -spread / 2 + s * spread / 5;
@@ -143,7 +146,7 @@ export class Neck3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.environment = this.buildEnv(BACKGROUNDS.studio.env);
+    this.scene.environment = this.buildEnv(BACKGROUNDS.palco.env);
     // lo sfondo è largo il doppio della vista: scorre con la telecamera (parallasse)
     this.scene.fog = new THREE.Fog(0x0f0c12, 34, 80);
     this.bgName = null;
@@ -162,7 +165,7 @@ export class Neck3D {
     this.buildLift();
     this.buildBall();
     this.buildHands();
-    this.setBackground('studio');
+    this.setBackground('palco');
   }
 
   // riflessi per metalli e legno: una piccola «stanza» al tramonto (cielo caldo, due finestre di luce)
@@ -190,7 +193,7 @@ export class Neck3D {
 
   // sfondo: disegno, nebbia, riflessi e luce ambiente cambiano insieme
   setBackground(name) {
-    const bgd = BACKGROUNDS[name] || BACKGROUNDS.studio;
+    const bgd = BACKGROUNDS[name] || BACKGROUNDS.palco;
     if (this.bgName === name) return;
     this.bgName = name;
     if (this.sky) this.sky.dispose();
@@ -538,17 +541,26 @@ export class Neck3D {
   // tapping e legato: un dito della mano destra (scende sulla nota T e la «strappa» nel pull-off)
   // e un arco sopra la corda fra le due note legate
   buildHands() {
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe7b08a, roughness: 0.55, transparent: true, depthTest: false });
+    // indice della mano destra: tre falangi con le nocche, unghia, dorso della mano accennato.
+    // Arriva dal lato del corpo (inclinato verso il ponte), la punta è l'origine del gruppo.
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe2a885, roughness: 0.6, transparent: true, depthTest: false });
     const finger = new THREE.Group();
-    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.6, 6, 14), skin);
-    f.position.y = 1.1;                              // la punta del dito è l'origine del gruppo
-    const nail = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshStandardMaterial({
-      color: 0xf6d8c8, roughness: 0.3, transparent: true, depthTest: false }));
-    nail.scale.set(1, 0.5, 0.35); nail.position.set(0, 0.55, 0.22);
-    finger.add(f, nail);
-    finger.children.forEach(c => { c.renderOrder = 8; });
-    finger.rotation.z = 0.35;
-    finger.scale.setScalar(1.5);                         // inclinato come una mano che arriva dal ponte
+    const seg = (r, len) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), skin);
+    const tipJ = new THREE.Group();                                   // falangetta
+    const d = seg(0.27, 0.5); d.position.y = 0.52; tipJ.add(d);
+    const nail = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10), new THREE.MeshStandardMaterial({
+      color: 0xf3d3c4, roughness: 0.25, transparent: true, depthTest: false }));
+    nail.scale.set(0.9, 1.5, 0.35); nail.position.set(0, 0.55, -0.2); tipJ.add(nail);
+    const midJ = new THREE.Group(); midJ.position.y = 1.0; midJ.rotation.z = 0.28;   // nocca: leggera curva
+    const m = seg(0.3, 0.7); m.position.y = 0.55; midJ.add(m);
+    const proxJ = new THREE.Group(); proxJ.position.y = 1.1; proxJ.rotation.z = 0.32;
+    const pr = seg(0.33, 1.0); pr.position.y = 0.7; proxJ.add(pr);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skin);       // dorso della mano
+    hand.scale.set(1.2, 0.7, 0.9); hand.position.set(0.5, 1.75, 0.1); proxJ.add(hand);
+    midJ.add(proxJ); tipJ.add(midJ); finger.add(tipJ);
+    finger.traverse(c => { if (c.isMesh) c.renderOrder = 8; });
+    finger.rotation.set(0, 0, -0.45);                 // inclinato verso il ponte: la mano viene dal corpo
+    finger.scale.setScalar(1.15);
     finger.visible = false;
     this.finger = finger;
     this.scene.add(finger);
@@ -561,14 +573,15 @@ export class Neck3D {
   }
 
   // sposta la corda s di 'amount' unità di lato, con il punto più lontano in xFinger
-  bendString(s, xFinger, amount) {
+  bendString(s, xFinger, amount, dirOverride) {
     const st = this.strings[s];
-    const key = xFinger.toFixed(2) + ':' + amount.toFixed(3);
+    if (!st) return;
+    const key = xFinger.toFixed(2) + ':' + amount.toFixed(3) + ':' + (dirOverride || 0);
     if (st.userData.bendKey === key) return;
     st.userData.bendKey = key;
     const pos = st.geometry.attributes.position;
     const base = st.geometry.userData.base;
-    const dir = s <= 3 ? 1 : -1;                     // +z = lato dei bassi
+    const dir = dirOverride || (s <= 3 ? 1 : -1);    // +z = lato dei bassi
     const xBridge = SCALE;
     for (let k = 0; k < pos.count; k++) {
       const lx = base[k * 3], wx = st.position.x + lx;
@@ -623,7 +636,7 @@ export class Neck3D {
     const anyPick = steps.some((s2, k) => picked(k));
     const at = k => {
       const nn = steps[k].notes[0];
-      return new THREE.Vector3(noteX(nn.fret), STRING_Y + 0.5, stringZ(nn.string, noteX(nn.fret)));
+      return new THREE.Vector3(NX(nn), STRING_Y + 0.5, stringZ(nn.string, NX(nn)));
     };
     const park = new THREE.Vector3(noteX(20) + 4, STRING_Y + 2.2, stringZ(3, noteX(20)));   // a riposo verso il corpo
     const a = pa >= 0 ? at(pa) : park;
@@ -662,7 +675,7 @@ export class Neck3D {
     const tNow = !before && tapAt(i), tNext = tapAt(i + 1) || (before && tapAt(0));
     if (tNow || tNext) {
       const nn = tNow || tNext;
-      const x = noteX(nn.fret), zS = stringZ(nn.string, x);
+      const x = NX(nn), zS = stringZ(nn.string, x);
       let h, side = 0;
       if (tNow) {
         h = u < 0.12 ? (1 - u / 0.12) * 0.9 : 0;                  // colpo
@@ -679,7 +692,7 @@ export class Neck3D {
       const key = i + ':' + pn.fret + '>' + cn.fret + ':' + cn.string;
       if (key !== this.slurKey) {
         this.slurKey = key;
-        const x0 = noteX(pn.fret), x1 = noteX(cn.fret);
+        const x0 = NX(pn), x1 = NX(cn);
         const p0 = new THREE.Vector3(x0, STRING_Y + 0.35, stringZ(cn.string, x0));
         const p2 = new THREE.Vector3(x1, STRING_Y + 0.35, stringZ(cn.string, x1));
         const p1 = p0.clone().lerp(p2, 0.5); p1.y += 0.6 + Math.abs(x1 - x0) * 0.12;
@@ -696,17 +709,17 @@ export class Neck3D {
 
     // telecamera: segue le note che arrivano (media delle prossime), con inerzia
     let sum = 0, cnt = 0;
-    for (let k = i; k < Math.min(n, i + 4); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
-    let focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
+    for (let k = i; k < Math.min(n, i + 4); k++) { sum += NX(steps[k].notes[0]); cnt++; }
+    let focus = cnt ? 0.5 * NX(cur) + 0.5 * sum / cnt : 10;
     // se le note vicine sono lontane fra loro (es. tap al 12 e legato al 5) l'inquadratura
     // si allarga e si centra sull'intervallo, così restano tutte visibili
     let lo = Infinity, hi = -Infinity;
     for (let k = i - 1; k < i + 6 && n; k++) steps[((k % n) + n) % n].notes.forEach(nn => {   // l'esercizio gira in loop
-      const xx = noteX(nn.fret); lo = Math.min(lo, xx); hi = Math.max(hi, xx);
+      const xx = NX(nn); lo = Math.min(lo, xx); hi = Math.max(hi, xx);
     });
     // anche di lato: si guarda verso le corde su cui stanno le note (il cantino è sul bordo lontano)
     let zs = 0, zc = 0;
-    for (let k = i; k < i + 4 && n; k++) steps[k % n].notes.forEach(nn => { zs += stringZ(nn.string, noteX(nn.fret)); zc++; });
+    for (let k = i; k < i + 4 && n; k++) steps[k % n].notes.forEach(nn => { zs += stringZ(nn.string, NX(nn)); zc++; });
     const zWant = zc ? 0.7 * zs / zc : 0;
     this.lookZ = (this.lookZ || 0) + (zWant - (this.lookZ || 0)) * Math.min(1, dt * 0.8);
     let spanWant = hi > lo ? Math.min(1.45, Math.max(1, (hi - lo) / 12)) : 1;
@@ -785,7 +798,7 @@ export class Neck3D {
           : numberTexture(String(note.fret), { ring: true, bg: 'rgba(20,16,20,0.85)', fg: '#ffffff', ringColor: 'rgba(255,255,255,0.75)' });
         if (isCur && L < this.lift.length) {
           const lf = this.lift[L++];
-          const xl = noteX(note.fret);
+          const xl = NX(note);
           // colore secondo la tecnica: giallo plettrata, azzurro tap (T), verde legato (h / p)
           lf.material.map = note.how === 'tap'
             ? numberTexture('T' + note.fret, { ring: true, bg: '#22d3ee', fg: '#05202a', ringColor: '#0e5b6b' })
@@ -799,7 +812,7 @@ export class Neck3D {
           lf.visible = true;
         }
         mk.material.opacity = rel < -0.5 ? Math.max(0, 1 + (rel + 0.5) * 2) : Math.max(0.3, 1 - Math.max(0, rel) * 0.1);
-        const x = noteX(note.fret);
+        const x = NX(note);
         mk.position.set(x, 0.012, stringZ(note.string, x));
         mk.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
         const s = isCur ? 1.25 : 1;
@@ -812,7 +825,7 @@ export class Neck3D {
     for (; L < this.lift.length; L++) this.lift[L].visible = false;
 
     // numeri dei tasti: più visibili vicino al punto osservato
-    const curFrets = before ? new Set() : new Set(steps[i].notes.map(nn => nn.fret));
+    const curFrets = before ? new Set() : new Set(steps[i].notes.filter(nn => nn.fret > 0).map(nn => nn.fret));
     this.fretNums.forEach((sp, f) => {
       const hot = curFrets.has(f);
       sp.material.map = numberTexture(String(f), { fg: hot ? '#fbbf24' : '#ffffff' });
@@ -829,12 +842,22 @@ export class Neck3D {
       steps[i].notes.forEach(nn => {
         if (nn.bendTo == null) return;
         const amt = Math.min(1, u / 0.45);           // sale nella prima metà del passo
-        this.bendString(nn.string, noteX(nn.fret), (nn.bendTo - nn.fret) * 0.42 * amt * amt * (3 - 2 * amt));
+        const bamt = (nn.bendTo - nn.fret) * 0.42 * amt * amt * (3 - 2 * amt);
+        this.bendString(nn.string, NX(nn), bamt);
+        // il dito che spinge la corda trascina un po' anche le vicine nella stessa direzione
+        const bdir = nn.string <= 3 ? 1 : -1;
+        this.bendString(nn.string + bdir, NX(nn), bamt * 0.45, bdir);
+        this.bendString(nn.string + 2 * bdir, NX(nn), bamt * 0.15, bdir);
       });
       if (prev) prev.notes.forEach(nn => {
         if (nn.bendTo == null || steps[i].notes.some(c => c.string === nn.string)) return;
         const rel = Math.max(0, 1 - u / 0.35);       // rilascio all'inizio del passo dopo
-        if (rel > 0) this.bendString(nn.string, noteX(nn.fret), (nn.bendTo - nn.fret) * 0.42 * rel);
+        if (rel > 0) {
+          const ramt = (nn.bendTo - nn.fret) * 0.42 * rel, rdir = nn.string <= 3 ? 1 : -1;
+          this.bendString(nn.string, NX(nn), ramt);
+          this.bendString(nn.string + rdir, NX(nn), ramt * 0.45, rdir);
+          this.bendString(nn.string + 2 * rdir, NX(nn), ramt * 0.15, rdir);
+        }
       });
     }
 
