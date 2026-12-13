@@ -50,6 +50,18 @@ function woodTexture() {
   return t;
 }
 
+function woundTexture() {
+  const t = canvasTex(8, 64, (g, w, h) => {
+    for (let y = 0; y < h; y++) {
+      const v = Math.round(128 + 127 * Math.cos(y / h * Math.PI * 2));
+      g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, w, 1);
+    }
+  });
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 const numTexCache = new Map();
 function numberTexture(text, { ring = false, fg = '#111', bg = '#fff', ringColor = '#f97316' } = {}) {
   const key = text + ring + fg + bg + ringColor;
@@ -78,7 +90,12 @@ export class Neck3D {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
+    this.scene.environment = this.buildEnv();
     // lo sfondo è largo il doppio della vista: scorre con la telecamera (parallasse)
     this.sky = canvasTex(1536, 1536, drawLuccaSky);
     this.sky.repeat.set(0.5, 1);
@@ -87,6 +104,9 @@ export class Neck3D {
     this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 200);
     this.camX = 6; this.lookX = 10;
     this.zoom = 1;                  // <1 più vicino, >1 più lontano
+    this.regia = true;              // telecamera «da regia»: segue, gira e si allontana nei salti
+    this.lookV = 0;                 // velocità del punto osservato (per la regia)
+    this.time = 0;
     this.stringGlow = [0, 0, 0, 0, 0, 0];
     this.baseGlow = STRING_COLORS.map(c => new THREE.Color(c));
     this.buildLights();
@@ -97,11 +117,47 @@ export class Neck3D {
     this.buildBall();
   }
 
+  // riflessi per metalli e legno: una piccola «stanza» al tramonto (cielo caldo, due finestre di luce)
+  buildEnv() {
+    const env = new THREE.Scene();
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({
+      side: THREE.BackSide, map: canvasTex(16, 256, (g, w, h) => {
+        const gr = g.createLinearGradient(0, 0, 0, h);
+        gr.addColorStop(0, '#3a2a55'); gr.addColorStop(0.45, '#d9826a'); gr.addColorStop(0.55, '#f6c48a'); gr.addColorStop(1, '#1a1018');
+        g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      }) }));
+    env.add(sky);
+    const panel = (c, x, y, z, w, h) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
+    };
+    panel(0xffe0b0, 20, 30, 25, 18, 10);       // luce principale (come il sole della scena)
+    panel(0x9fb8ff, -25, 18, -20, 14, 8);      // controluce freddo
+    panel(0xffffff, 0, 45, 0, 20, 20);         // luce dall'alto
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const tex = pm.fromScene(env, 0.02).texture;
+    pm.dispose();
+    return tex;
+  }
+
   buildLights() {
-    this.scene.add(new THREE.HemisphereLight(0xffd8b0, 0x2a1830, 1.1));
-    const sun = new THREE.DirectionalLight(0xffc48a, 2.2);
+    this.scene.add(new THREE.HemisphereLight(0xffd8b0, 0x2a1830, 0.7));
+    // sole: fa cadere l'ombra delle corde e dei tasti sulla tastiera; segue la telecamera
+    const sun = new THREE.DirectionalLight(0xffc48a, 2.4);
     sun.position.set(20, 30, 25);
-    this.scene.add(sun);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    sun.shadow.radius = 2.5;
+    const sc = sun.shadow.camera;
+    sc.left = -14; sc.right = 14; sc.top = 10; sc.bottom = -10; sc.near = 5; sc.far = 80;
+    this.scene.add(sun, sun.target);
+    this.sun = sun;
+    // luce di taglio dal lato dei cantini: stacca il bordo del manico dallo sfondo
+    const rim = new THREE.DirectionalLight(0xb0c4ff, 0.9);
+    rim.position.set(-10, 8, -30);
+    this.scene.add(rim);
   }
 
   buildNeck() {
@@ -113,22 +169,26 @@ export class Neck3D {
     for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * widthAt(p.getX(i)));
     boardGeo.computeVertexNormals();
     const wood = woodTexture();
-    g.add(new THREE.Mesh(boardGeo, new THREE.MeshStandardMaterial({ map: wood, roughness: 0.85 })));
+    const board = new THREE.Mesh(boardGeo, new THREE.MeshStandardMaterial({ map: wood, roughness: 0.72, envMapIntensity: 0.5 }));
+    board.receiveShadow = true;
+    g.add(board);
     // retro del manico, più chiaro (acero)
     const backGeo = boardGeo.clone();
     backGeo.scale(1, 2.6, 1.02);
     backGeo.translate(0, -0.55, 0);
-    g.add(new THREE.Mesh(backGeo, new THREE.MeshStandardMaterial({ color: 0xd9b27c, roughness: 0.45 })));
+    // acero verniciato lucido: riflette il tramonto
+    g.add(new THREE.Mesh(backGeo, new THREE.MeshPhysicalMaterial({ color: 0xd9b27c, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.15 })));
     // capotasto
     const nut = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, W_NUT + 0.1),
       new THREE.MeshStandardMaterial({ color: 0xede3cf, roughness: 0.4 }));
     nut.position.set(-0.18, 0.1, 0);
     g.add(nut);
     // tasti metallici
-    const fretMat = new THREE.MeshStandardMaterial({ color: 0xd8d8de, metalness: 0.9, roughness: 0.25 });
+    const fretMat = new THREE.MeshStandardMaterial({ color: 0xe8e8ee, metalness: 1, roughness: 0.18 });
     for (let n = 1; n <= FRETS; n++) {
       const x = fretX(n), w = widthAt(x);
-      const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, w, 10), fretMat);
+      const fret = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, w, 16), fretMat);
+      fret.castShadow = true;
       fret.rotation.x = Math.PI / 2;
       fret.position.set(x, 0.03, 0);
       g.add(fret);
@@ -173,10 +233,16 @@ export class Neck3D {
       geo.rotateZ(Math.PI / 2);
       geo.userData.base = geo.attributes.position.array.slice();
       const mat = new THREE.MeshStandardMaterial({
-        color: 0xe4e4ea, metalness: 0.9, roughness: 0.25,
+        color: s >= 3 ? 0xc9c2b4 : 0xe8e8ee, metalness: 1, roughness: s >= 3 ? 0.42 : 0.22,
         emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.12,
       });
+      if (s >= 3) {                               // corde rivestite (Re, La, Mi): spirale di filo
+        const wound = woundTexture();
+        mat.bumpMap = wound; mat.bumpScale = 0.6;
+        wound.repeat.set(1, len / 0.09);
+      }
       const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
       m.position.copy(a).add(b).multiplyScalar(0.5);
       m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
       g.add(m);
@@ -411,18 +477,42 @@ export class Neck3D {
     let sum = 0, cnt = 0;
     for (let k = i; k < Math.min(n, i + 4); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
     const focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
-    const k = 1 - Math.pow(0.02, dt);
-    this.lookX += (focus - this.lookX) * k;
+    this.time += dt;
+    if (this.regia) {
+      // molla smorzata: il punto osservato accelera e frena come una gru da ripresa
+      const W = 5;
+      this.lookV += ((focus - this.lookX) * W * W - 2 * W * this.lookV) * dt;
+      this.lookX += this.lookV * dt;
+    } else {
+      this.lookX += (focus - this.lookX) * (1 - Math.pow(0.02, dt));
+      this.lookV = 0;
+    }
     const lx = this.lookX;
     this.sky.offset.x = 0.5 * Math.min(1, Math.max(0, (lx - 3) / 30));
-    // zoom: la telecamera si avvicina o si allontana dal punto osservato
-    const z = this.zoom;
-    this.camera.position.set(
-      lx + CAM.look[0] + (CAM.pos[0] - CAM.look[0]) * z,
-      CAM.look[1] + (CAM.pos[1] - CAM.look[1]) * z,
-      CAM.look[2] + (CAM.pos[2] - CAM.look[2]) * z);
+    // regia: la telecamera gira attorno al punto osservato secondo la zona del manico
+    // (verso i tasti alti si avvicina e si porta più di lato), nei salti si allontana
+    // e si inclina nel verso del movimento; da ferma «respira» appena
+    let orbit = 0, dist = 1, lift = 0, roll = 0;
+    if (this.regia) {
+      const zone = Math.min(1, Math.max(0, (lx - 4) / 30));     // 0 = prime posizioni, 1 = tasti alti
+      const v = Math.max(-1, Math.min(1, this.lookV / 18));      // velocità dello spostamento
+      orbit = -0.04 - 0.04 * zone - 0.16 * v + 0.025 * Math.sin(this.time * 0.37);
+      dist = 1.04 - 0.05 * zone + 0.22 * Math.abs(v) + 0.015 * Math.sin(this.time * 0.53);
+      lift = 0.08 * Math.abs(v);
+      roll = 0.035 * v;
+    }
+    const z = this.zoom * dist;
+    const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2]);
+    const off = new THREE.Vector3(CAM.pos[0] - CAM.look[0], CAM.pos[1] - CAM.look[1], CAM.pos[2] - CAM.look[2])
+      .multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit);
+    off.y *= 1 + lift;
+    this.camera.position.copy(look).add(off);
     this.camera.up.set(...CAM.up).normalize();
-    this.camera.lookAt(lx + CAM.look[0], CAM.look[1], CAM.look[2]);
+    this.camera.lookAt(look);
+    if (roll) this.camera.rotateZ(roll);
+    // il sole e la sua ombra seguono la zona inquadrata
+    this.sun.position.set(look.x + 20, 30, 25);
+    this.sun.target.position.copy(look);
     // i cerchi stanno sulle corde ma ruotati verso chi guarda, così il numero si legge
     const dx = lx + CAM.look[0] - this.camera.position.x, dz = CAM.look[2] - this.camera.position.z;
     const yaw = Math.atan2(-dx, -dz);
