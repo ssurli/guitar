@@ -22,9 +22,12 @@ export class TabStrip {
   draw(steps, pos) {
     const { g, w, h } = this;
     g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(12,8,14,0.72)';
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, 'rgba(12,8,14,0.78)');
+    bg.addColorStop(1, 'rgba(12,8,14,0.35)');
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
-    const top = 14, gap = (h - 28) / 5, left = 22;
+    const top = 20, gap = (h - 32) / 5, left = 22;
     const head = w * 0.3;
     const x0 = head - Math.max(0, pos) * this.pxPerStep;
 
@@ -49,21 +52,36 @@ export class TabStrip {
       const past = i < Math.floor(pos);
       st.notes.forEach(n => {
         const y = top + n.string * gap;
-        const label = (n.tap ? 'T' : '') + n.fret + (n.tech && n.tech !== 'b' ? n.tech : '') + (n.bendTo != null ? 'b' : '');
+        const tech = n.tech && n.tech !== 'b' && n.tech !== '~' ? n.tech : '';
+        const label = (n.tap ? 'T' : '') + n.fret + tech;
         const tw = g.measureText(label).width + 6;
         g.fillStyle = 'rgba(12,8,14,0.95)';
         g.fillRect(x - tw / 2, y - 7, tw, 14);
         g.globalAlpha = past ? 0.45 : 1;
-        g.fillStyle = i === Math.floor(pos) ? '#ffffff' : STRING_COLORS[n.string];
+        const col = i === Math.floor(pos) ? '#fbbf24' : STRING_COLORS[n.string];
+        g.fillStyle = col;
         g.fillText(label, x, y + 1);
+        g.strokeStyle = col; g.lineWidth = 1.4;
+        const ex = x + tw / 2 + 1;
+        if (n.bendTo != null) {          // bend: freccia che sale e ampiezza (½, full, 1½)
+          const amt = n.bendTo - n.fret;
+          const txt = amt === 1 ? '½' : amt === 2 ? 'full' : amt === 3 ? '1½' : String(amt / 2);
+          g.beginPath(); g.moveTo(ex, y); g.quadraticCurveTo(ex + 9, y, ex + 9, y - 11); g.stroke();
+          g.beginPath(); g.moveTo(ex + 6, y - 8); g.lineTo(ex + 9, y - 12); g.lineTo(ex + 12, y - 8); g.stroke();
+          g.font = 'bold 9px "Space Mono", ui-monospace, monospace';
+          g.fillText(txt, ex + 9, y - 17);
+          g.font = 'bold 12px "Space Mono", ui-monospace, monospace';
+        } else if (n.tech === '~') {    // vibrato: linea ondulata
+          g.beginPath();
+          for (let k = 0; k <= 16; k++) g.lineTo(ex + k, y - 9 + Math.sin(k * 1.2) * 2);
+          g.stroke();
+        }
         g.globalAlpha = 1;
       });
     });
 
-    g.strokeStyle = '#ffffff';
+    g.strokeStyle = '#f59e0b';
     g.lineWidth = 2;
-    g.beginPath(); g.moveTo(head - this.pxPerStep * 0.5 + this.pxPerStep * 0.5, 4); g.lineTo(head, h - 4); g.stroke();
-    g.fillStyle = '#ffffff';
-    g.fillRect(head - 5, 2, 10, 5);
+    g.beginPath(); g.moveTo(head, 2); g.lineTo(head, h - 2); g.stroke();
   }
 }

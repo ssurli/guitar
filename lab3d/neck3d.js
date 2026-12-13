@@ -10,6 +10,7 @@ const SCALE = 60;               // lunghezza della corda (unità arbitrarie)
 const FRETS = 22;
 const W_NUT = 4.0, W_END = 5.3;
 const STRING_Y = 0.42;          // altezza delle corde sopra la tastiera
+const HOT = new THREE.Color('#ff7a1a');   // colore della corda appena suonata
 
 export const fretX = n => SCALE * (1 - Math.pow(2, -n / 12));
 const X_END = fretX(FRETS) + 1.6;
@@ -50,13 +51,13 @@ function woodTexture() {
 }
 
 const numTexCache = new Map();
-function numberTexture(text, { ring = false, fg = '#111', bg = '#fff' } = {}) {
-  const key = text + ring + fg + bg;
+function numberTexture(text, { ring = false, fg = '#111', bg = '#fff', ringColor = '#f97316' } = {}) {
+  const key = text + ring + fg + bg + ringColor;
   if (numTexCache.has(key)) return numTexCache.get(key);
   const t = canvasTex(256, 256, (g, w, h) => {
     if (ring) {
-      g.fillStyle = '#f97316'; g.beginPath(); g.arc(w / 2, h / 2, 124, 0, Math.PI * 2); g.fill();
-      g.fillStyle = bg; g.beginPath(); g.arc(w / 2, h / 2, 96, 0, Math.PI * 2); g.fill();
+      g.fillStyle = ringColor; g.beginPath(); g.arc(w / 2, h / 2, 124, 0, Math.PI * 2); g.fill();
+      g.fillStyle = bg; g.beginPath(); g.arc(w / 2, h / 2, 104, 0, Math.PI * 2); g.fill();
     }
     g.fillStyle = fg;
     g.font = `bold ${text.length > 1 ? 118 : 140}px "Space Mono", ui-monospace, monospace`;
@@ -66,6 +67,10 @@ function numberTexture(text, { ring = false, fg = '#111', bg = '#fff' } = {}) {
   numTexCache.set(key, t);
   return t;
 }
+
+// inquadratura: posizione e punto osservato relativi al punto seguito sul manico
+const CAM = { pos: [12, 17, 9], look: [-7, 0, 0], up: [0, 1, 0], off: [0.24, -0.04] };
+try { Object.assign(CAM, JSON.parse(new URLSearchParams(location.search).get('cam') || '{}')); } catch (e) { /* default */ }
 
 export class Neck3D {
   constructor(canvas) {
@@ -82,6 +87,7 @@ export class Neck3D {
     this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 200);
     this.camX = 6; this.lookX = 10;
     this.stringGlow = [0, 0, 0, 0, 0, 0];
+    this.baseGlow = STRING_COLORS.map(c => new THREE.Color(c));
     this.buildLights();
     this.buildNeck();
     this.buildFretNumbers();
@@ -164,7 +170,7 @@ export class Neck3D {
       geo.rotateZ(Math.PI / 2);
       const mat = new THREE.MeshStandardMaterial({
         color: 0xe4e4ea, metalness: 0.9, roughness: 0.25,
-        emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.15,
+        emissive: new THREE.Color(STRING_COLORS[s]), emissiveIntensity: 0.12,
       });
       const m = new THREE.Mesh(geo, mat);
       m.position.copy(a).add(b).multiplyScalar(0.5);
@@ -205,7 +211,7 @@ export class Neck3D {
   }
 
   buildBall() {
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 32, 16),
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 16),
       new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3 }));
     this.ball.renderOrder = 3;
     this.scene.add(this.ball);
@@ -213,6 +219,15 @@ export class Neck3D {
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2;
     this.scene.add(this.shadow);
+    // scia bianca: sfere sempre più piccole lungo l'arco appena percorso
+    this.trail = [];
+    const tg = new THREE.SphereGeometry(1, 16, 8);
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
+      m.renderOrder = 3;
+      this.scene.add(m);
+      this.trail.push(m);
+    }
   }
 
   resize(w, h) {
@@ -220,7 +235,7 @@ export class Neck3D {
     this.camera.aspect = w / h;
     // sposta l'inquadratura: il manico sale a sinistra e lascia libero il basso a destra,
     // dove si vede la città
-    this.camera.setViewOffset(w, h, w * 0.1, h * 0.05, w, h);
+    this.camera.setViewOffset(w, h, w * CAM.off[0], h * CAM.off[1], w, h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -239,27 +254,40 @@ export class Neck3D {
     const a = new THREE.Vector3(noteX(cur.fret), STRING_Y + 0.5, stringZ(cur.string, noteX(cur.fret)));
     const b = new THREE.Vector3(noteX(nxt.fret), STRING_Y + 0.5, stringZ(nxt.string, noteX(nxt.fret)));
     const t = before ? 0 : u;
-    const ease = t * t * (3 - 2 * t);
-    const p = a.clone().lerp(b, ease);
     const hop = 0.5 + a.distanceTo(b) * 0.12;
-    p.y += hop * 4 * t * (1 - t);
+    const arcAt = tt => {
+      const e = tt * tt * (3 - 2 * tt);
+      const q = a.clone().lerp(b, e);
+      q.y += hop * 4 * tt * (1 - tt);
+      return q;
+    };
+    const p = arcAt(t);
     this.ball.position.copy(p);
+    this.trail.forEach((m, j) => {
+      const tt = t - (j + 1) * 0.035;
+      m.visible = tt > 0 && a.distanceTo(b) > 0.01;
+      if (!m.visible) return;
+      m.position.copy(arcAt(tt));
+      const f = 1 - j / this.trail.length;
+      m.scale.setScalar(0.27 * f);
+      m.material.opacity = 0.85 * f;
+    });
     this.shadow.position.set(p.x, 0.02, p.z);
     this.shadow.material.opacity = 0.35 - 0.2 * Math.min(1, (p.y - STRING_Y) / 3);
 
     // telecamera: segue le note che arrivano (media delle prossime), con inerzia
     let sum = 0, cnt = 0;
     for (let k = i; k < Math.min(n, i + 4); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
-    const focus = cnt ? sum / cnt : 10;
+    const focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
     const k = 1 - Math.pow(0.02, dt);
     this.lookX += (focus - this.lookX) * k;
     const lx = this.lookX;
     this.sky.offset.x = 0.5 * Math.min(1, Math.max(0, (lx - 3) / 30));
-    this.camera.position.set(lx - 8.5, 10.5, 10.5);
-    this.camera.up.set(0.35, 1, 0).normalize();
-    this.camera.lookAt(lx + 1, 0, -0.4);
+    this.camera.position.set(lx + CAM.pos[0], CAM.pos[1], CAM.pos[2]);
+    this.camera.up.set(...CAM.up).normalize();
+    this.camera.lookAt(lx + CAM.look[0], CAM.look[1], CAM.look[2]);
     // i cerchi stanno sulle corde ma ruotati verso chi guarda, così il numero si legge
-    const dx = lx + 1 - this.camera.position.x, dz = -0.4 - this.camera.position.z;
+    const dx = lx + CAM.look[0] - this.camera.position.x, dz = CAM.look[2] - this.camera.position.z;
     const yaw = Math.atan2(-dx, -dz);
 
     // cerchi: la nota corrente e le prossime, la passata svanisce
@@ -274,8 +302,11 @@ export class Neck3D {
         const mk = this.markers[m++];
         const rel = k2 - pos;              // <0 passata, 0..1 corrente
         const isCur = k2 === i && !before;
-        mk.material.map = numberTexture(String(note.fret), { ring: true, bg: isCur ? '#fff7ed' : '#ffffff' });
-        mk.material.opacity = rel < -0.5 ? Math.max(0, 1 + (rel + 0.5) * 2) : Math.max(0.35, 1 - Math.max(0, rel) * 0.08);
+        // corrente: disco giallo; prossime: disco scuro con anello chiaro
+        mk.material.map = isCur
+          ? numberTexture(String(note.fret), { ring: true, bg: '#fbbf24', fg: '#1a1208', ringColor: '#7c4a03' })
+          : numberTexture(String(note.fret), { ring: true, bg: 'rgba(20,16,20,0.85)', fg: '#ffffff', ringColor: 'rgba(255,255,255,0.75)' });
+        mk.material.opacity = rel < -0.5 ? Math.max(0, 1 + (rel + 0.5) * 2) : Math.max(0.3, 1 - Math.max(0, rel) * 0.1);
         const x = noteX(note.fret);
         mk.position.set(x, STRING_Y + 0.06, stringZ(note.string, x));
         mk.rotation.set(-Math.PI / 2 + 0.35, yaw, 0);
@@ -287,15 +318,21 @@ export class Neck3D {
     for (; m < this.markers.length; m++) this.markers[m].visible = false;
 
     // numeri dei tasti: più visibili vicino al punto osservato
+    const curFrets = before ? new Set() : new Set(steps[i].notes.map(nn => nn.fret));
     this.fretNums.forEach((sp, f) => {
+      const hot = curFrets.has(f);
+      sp.material.map = numberTexture(String(f), { fg: hot ? '#fbbf24' : '#ffffff' });
       const d = Math.abs(noteX(f) - lx);
-      sp.material.opacity = Math.max(0.12, 0.85 - d / 14);
+      sp.material.opacity = hot ? 1 : Math.max(0.15, 0.85 - d / 16);
+      sp.scale.setScalar(hot ? 2.1 : 1.5);
     });
 
     // corde che si illuminano quando vengono suonate
     this.strings.forEach((st, s) => {
       this.stringGlow[s] = Math.max(0, this.stringGlow[s] - dt * 2.5);
-      st.material.emissiveIntensity = 0.15 + this.stringGlow[s] * 1.6;
+      const gl = this.stringGlow[s];
+      st.material.emissive.copy(this.baseGlow[s]).lerp(HOT, gl);   // la corda suonata si accende in arancio
+      st.material.emissiveIntensity = 0.12 + gl * 2.2;
     });
 
     this.renderer.render(this.scene, this.camera);
