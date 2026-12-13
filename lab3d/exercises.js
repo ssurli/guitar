@@ -95,9 +95,9 @@ export function markHow(steps, ex) {
       return;
     }
     if (n.tap) n.how = 'tap';
-    else if (prev && prev.string === n.string && /[hp]/.test(prev.tech || '')) n.how = 'legato';
+    else if (prev && prev.string === n.string && /[hp/\\]/.test(prev.tech || '')) n.how = 'legato';
     else n.how = ex && ex.cat === 'sweep' ? 'sweep' : 'pick';
-    if (n.how === 'legato') n.legato = prev.tech;          // 'h' o 'p'
+    if (n.how === 'legato') n.legato = prev.tech;          // 'h', 'p' o slide '/' '\'
     prev = n;
   }));
   // corde a vuoto: si mostrano poco oltre la nota tastata più alta lì vicino (verso i pickup),

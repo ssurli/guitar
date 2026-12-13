@@ -49,3 +49,22 @@ lascia il posto al motore audio dell'app.
 - **⏺ Clip**: il palco passa a 9:16, ogni fotogramma (manico, tab, scritte) si ricompone su una tela
   1080×1920 e `MediaRecorder` lo registra con l'audio; a fine brano il file si scarica da solo.
   Chrome dà MP4 dove sa farlo, altrimenti WebM (da convertire per Instagram).
+
+## Importa tab
+
+**📋 Importa tab** apre una finestra in cui incollare una tab ASCII. La lettura sta in `asciitab.js` e i suoi test in `test/asciitab.test.js`.
+
+**Cosa legge**
+- I righi: 6 righe e B G D A E.
+- Le stanghette e i tasti a due cifre (`17p13`).
+- I simboli `h p / \ b ^ ~ t x`.
+- Le ripetizioni scritte come «repeat 4x».
+
+**Il ritmo**
+- La tab ASCII non lo scrive, quindi la spaziatura fa da indicazione.
+- Lo spazio più frequente fra due note vale un passo, fino a un massimo di 4 passi.
+- Passo (ottavi o sedicesimi) e BPM si scelgono nella finestra.
+
+**Dove resta il testo**
+- Il testo incollato resta solo nel `localStorage` del browser.
+- Non includere nel repository tab di brani protetti: gli esempi e i test usano frasi originali.

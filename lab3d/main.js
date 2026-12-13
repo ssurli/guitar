@@ -1,6 +1,7 @@
 import { loadExercises, toSteps } from './exercises.js';
 import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, clickAt, audioStreamDest } from './audio.js';
 import { TabStrip } from './tabstrip.js';
+import { parseAsciiTab } from './asciitab.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
@@ -53,6 +54,7 @@ async function init() {
   sel.addEventListener('change', () => { stop(); choose(+sel.value); });
   $('play').addEventListener('click', () => state.playing ? stop() : play());
   $('rec').addEventListener('click', () => rec ? finishClip(false) : startClip());
+  setupImport();
   // suono: pulito / crunch / lead, ricordato fra una visita e l'altra
   const toneSel = $('tone');
   Object.entries(TONES).forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t.label; toneSel.appendChild(o); });
@@ -111,6 +113,40 @@ async function init() {
   onResize();
   window.addEventListener('resize', onResize);
   requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------------------
+// Importa tab: si incolla una tab ASCII e la si guarda suonare. Il testo resta solo in questo
+// browser (localStorage), non va da nessuna parte.
+function setupImport() {
+  const dlg = $('imp'), ta = $('imp-text'), msg = $('imp-msg');
+  try { ta.value = localStorage.getItem('lab3d.importTab') || ''; } catch (e) { /* storage non disponibile */ }
+  const preview = () => {
+    const r = parseAsciiTab(ta.value);
+    msg.textContent = r.steps.length ? 'Trovate ' + r.info + '.' + (r.warnings.length ? ' ' + r.warnings.join(' ') : '') : (ta.value.trim() ? r.warnings.join(' ') : '');
+    return r;
+  };
+  ta.addEventListener('input', preview);
+  $('import').addEventListener('click', () => { preview(); dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
+  $('imp-close').addEventListener('click', () => dlg.close ? dlg.close() : dlg.removeAttribute('open'));
+  $('imp-go').addEventListener('click', () => {
+    const r = preview();
+    if (!r.steps.length) return;
+    try { localStorage.setItem('lab3d.importTab', ta.value); } catch (e) { /* storage non disponibile */ }
+    const ex = { id: 'import', cat: 'import', catName: 'Tab importata', title: 'Tab importata (' + r.info + ')',
+      subdiv: +$('imp-subdiv').value, bpmMid: +$('imp-bpm').value || 90, steps: r.steps };
+    const sel = $('ex');
+    let i = state.list.findIndex(e => e.id === 'import');
+    if (i < 0) {
+      state.list.push(ex); i = state.list.length - 1;
+      const g = document.createElement('optgroup'); g.label = ex.catName;
+      const o = document.createElement('option'); o.value = i; g.appendChild(o); sel.appendChild(g);
+    } else state.list[i] = ex;
+    sel.querySelector('option[value="' + i + '"]').textContent = ex.title;
+    stop(); sel.value = i; choose(i);
+    dlg.close ? dlg.close() : dlg.removeAttribute('open');
+    play();
+  });
 }
 
 function setZoom(z) {
