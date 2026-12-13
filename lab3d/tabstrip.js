@@ -22,8 +22,11 @@ export class TabStrip {
   draw(steps, pos) {
     const { g, w, h } = this;
     g.clearRect(0, 0, w, h);
-    // pannello pieno: il manico e lo sfondo non passano più sotto i numeri
-    g.fillStyle = 'rgba(9,7,13,0.93)';
+    // pannello trasparente: si vede la scena sotto; le note restano leggibili perché
+    // ognuna ha la sua «pillola» scura piena
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, 'rgba(9,7,13,0.45)'); bg.addColorStop(1, 'rgba(9,7,13,0.15)');
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(255,255,255,0.08)';
     g.fillRect(0, h - 1, w, 1);
@@ -61,7 +64,7 @@ export class TabStrip {
         const isCur = i === Math.floor(pos);
         g.globalAlpha = past ? 0.4 : 1;
         // ogni nota in una «pillola» scura bordata del colore della corda; la corrente è gialla piena
-        g.fillStyle = isCur ? '#fbbf24' : '#15101c';
+        g.fillStyle = isCur ? '#fbbf24' : 'rgba(16,12,22,0.95)';
         g.strokeStyle = isCur ? '#fbbf24' : STRING_COLORS[n.string];
         g.lineWidth = 1.5;
         g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2); g.fill(); g.stroke();
