@@ -7,7 +7,7 @@ tasto corrente evidenziato, corda suonata che si accende in arancio, tab scorrev
 - Apri `lab3d/` dallo stesso server dell'app (`python3 -m http.server`, poi http://localhost:8000/lab3d/).
 - `?ex=legato:1` apre direttamente un esercizio (categoria:indice, come in `TECH_EXERCISES`).
 - Nessuna build: moduli ES nativi e una import map.
-- `&cam={"pos":[12,17,9],"look":[-7,0,0],"off":[0.24,-0.04]}` prova un'altra inquadratura (valori di `CAM` in `neck3d.js`).
+- `&cam={"pos":[17,24,12],"look":[-4,0,0],"off":[0.13,0.04]}` prova un'altra inquadratura (valori di `CAM` in `neck3d.js`).
 
 ## File
 

@@ -69,7 +69,7 @@ function numberTexture(text, { ring = false, fg = '#111', bg = '#fff', ringColor
 }
 
 // inquadratura: posizione e punto osservato relativi al punto seguito sul manico
-const CAM = { pos: [12, 17, 9], look: [-7, 0, 0], up: [0, 1, 0], off: [0.24, -0.04] };
+const CAM = { pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04] };
 try { Object.assign(CAM, JSON.parse(new URLSearchParams(location.search).get('cam') || '{}')); } catch (e) { /* default */ }
 
 export class Neck3D {
@@ -273,7 +273,7 @@ export class Neck3D {
   buildMarkers() {
     // pool di cerchi per le note in arrivo; ognuno porta il numero del tasto
     this.markers = [];
-    const geo = new THREE.CircleGeometry(0.56, 40);
+    const geo = new THREE.CircleGeometry(0.66, 40);
     for (let i = 0; i < 24; i++) {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
       const m = new THREE.Mesh(geo, mat);
