@@ -69,8 +69,8 @@ function drawSunset(g, w, h) {
 const WARM = ['#3a2a55', '#d9826a', '#f6c48a', '#1a1018'];
 const NEUTRAL = ['#16141c', '#5a5866', '#8a8894', '#0e0d12'];
 export const BACKGROUNDS = {
-  studio:   { label: 'Studio scuro', draw: drawStudio, fog: 0x0f0c12, env: NEUTRAL, hemi: [0xe8e0ff, 0x18141c] },
   palco:    { label: 'Palco', draw: drawStage, fog: 0x120c18, env: NEUTRAL, hemi: [0xffd8c0, 0x1a1020] },
+  studio:   { label: 'Studio scuro', draw: drawStudio, fog: 0x0f0c12, env: NEUTRAL, hemi: [0xe8e0ff, 0x18141c] },
   tramonto: { label: 'Tramonto', draw: drawSunset, fog: 0x8a4a5c, env: WARM, hemi: [0xffd8b0, 0x2a1830] },
   lucca:    { label: 'Lucca', draw: drawLuccaSky, fog: 0x8a4a5c, env: WARM, hemi: [0xffd8b0, 0x2a1830] },
 };
