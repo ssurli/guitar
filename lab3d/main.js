@@ -68,6 +68,15 @@ async function init() {
   $('zoom-in').addEventListener('click', () => setZoom(state.zoom / 1.15));
   $('zoom-out').addEventListener('click', () => setZoom(state.zoom * 1.15));
   $('bpm').addEventListener('input', e => setBpm(+e.target.value));
+  // regia della telecamera: attiva salvo scelta diversa
+  const regia = $('regia');
+  regia.checked = localStorage.getItem('lab3d.regia') !== '0';
+  const applyRegia = () => {
+    if (neck) neck.regia = regia.checked;
+    try { localStorage.setItem('lab3d.regia', regia.checked ? '1' : '0'); } catch (e) { /* storage non disponibile */ }
+  };
+  regia.addEventListener('change', applyRegia);
+  applyRegia();
   choose(+sel.value);
   onResize();
   window.addEventListener('resize', onResize);
