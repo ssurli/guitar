@@ -74,7 +74,10 @@ export class Neck3D {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
-    this.scene.background = canvasTex(768, 1536, drawLuccaSky);
+    // lo sfondo è largo il doppio della vista: scorre con la telecamera (parallasse)
+    this.sky = canvasTex(1536, 1536, drawLuccaSky);
+    this.sky.repeat.set(0.5, 1);
+    this.scene.background = this.sky;
     this.scene.fog = new THREE.Fog(0x8a4a5c, 34, 80);
     this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 200);
     this.camX = 6; this.lookX = 10;
@@ -251,6 +254,7 @@ export class Neck3D {
     const k = 1 - Math.pow(0.02, dt);
     this.lookX += (focus - this.lookX) * k;
     const lx = this.lookX;
+    this.sky.offset.x = 0.5 * Math.min(1, Math.max(0, (lx - 3) / 30));
     this.camera.position.set(lx - 8.5, 10.5, 10.5);
     this.camera.up.set(0.35, 1, 0).normalize();
     this.camera.lookAt(lx + 1, 0, -0.4);

@@ -33,12 +33,12 @@ export function drawLuccaSky(g, w, h) {
   }
 
   const base = h * 0.8;             // linea di terra della città (sopra la tab)
-  const U = w / 70;                 // unità: la città occupa la metà bassa a destra
+  const U = w / 140;                // unità: il canvas è largo il doppio della vista (140 unità)
 
   // Apuane lontane
   g.fillStyle = '#9a5a6e';
   g.beginPath(); g.moveTo(0, base - 14 * U);
-  const peaks = [[0, 14], [8, 19], [14, 15], [22, 24], [27, 18], [35, 21], [42, 15], [50, 17], [58, 13], [66, 16], [74, 12], [84, 14], [92, 10], [100, 12]];
+  const peaks = [[0, 14], [8, 19], [14, 15], [22, 24], [27, 18], [35, 21], [42, 15], [50, 17], [58, 13], [66, 16], [74, 12], [84, 14], [92, 10], [100, 12], [108, 16], [116, 11], [124, 18], [132, 13], [140, 15]];
   peaks.forEach(([x, y]) => g.lineTo(x * U, base - y * U));
   g.lineTo(w, base); g.lineTo(0, base); g.closePath(); g.fill();
 
@@ -65,59 +65,62 @@ export function drawLuccaSky(g, w, h) {
 
   // case basse
   g.fillStyle = '#4a2b45';
-  for (let x = 0; x < 100; x += 3 + rnd() * 4) {
+  for (let x = 0; x < 140; x += 3 + rnd() * 4) {
     const hh = 5 + rnd() * 6, ww = 3 + rnd() * 4;
     rect(x, 0, ww, hh, '#4a2b45');
     g.beginPath(); g.moveTo(x * U, base - hh * U); g.lineTo((x + ww / 2) * U, base - (hh + 1.2) * U); g.lineTo((x + ww) * U, base - hh * U); g.fill();
   }
 
   // Duomo di San Martino: facciata a tre ordini di loggette + campanile merlato
-  rect(14, 0, 16, 14);
-  arches(14, 0, 16, 7, 3, '#5b3550');
-  arches(14.5, 8, 15, 2.6, 9, '#5b3550');
-  arches(14.5, 11, 15, 2.2, 9, '#5b3550');
-  rect(30.5, 0, 5, 27);
-  for (let i = 0; i < 4; i++) arches(31, 14 + i * 3, 4, 2, 2, '#5b3550');
-  for (let i = 0; i < 4; i++) rect(30.5 + i * 1.4, 27, 0.8, 1.2);
+  rect(40, 0, 16, 14);
+  arches(40, 0, 16, 7, 3, '#5b3550');
+  arches(40.5, 8, 15, 2.6, 9, '#5b3550');
+  arches(40.5, 11, 15, 2.2, 9, '#5b3550');
+  rect(56.5, 0, 5, 27);
+  for (let i = 0; i < 4; i++) arches(57, 14 + i * 3, 4, 2, 2, '#5b3550');
+  for (let i = 0; i < 4; i++) rect(56.5 + i * 1.4, 27, 0.8, 1.2);
 
   // Torre delle Ore: alta e sottile, orologio e castello delle campane in cima
-  rect(37, 0, 3.6, 33);
+  rect(67, 0, 3.6, 33);
   g.fillStyle = '#f7d9a0';
-  g.beginPath(); g.arc(38.8 * U, base - 28 * U, 1.1 * U, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(68.8 * U, base - 28 * U, 1.1 * U, 0, Math.PI * 2); g.fill();
   g.strokeStyle = ink; g.lineWidth = 0.25 * U;
-  g.beginPath(); g.moveTo(38.8 * U, base - 28 * U); g.lineTo(38.8 * U, base - 28.8 * U); g.moveTo(38.8 * U, base - 28 * U); g.lineTo(39.4 * U, base - 28 * U); g.stroke();
+  g.beginPath(); g.moveTo(68.8 * U, base - 28 * U); g.lineTo(68.8 * U, base - 28.8 * U); g.moveTo(68.8 * U, base - 28 * U); g.lineTo(69.4 * U, base - 28 * U); g.stroke();
   g.strokeStyle = ink; g.lineWidth = 0.35 * U;
-  g.strokeRect(37.3 * U, base - 37 * U, 3 * U, 4 * U);
-  g.beginPath(); g.moveTo(37.3 * U, base - 37 * U); g.lineTo(38.8 * U, base - 38.6 * U); g.lineTo(40.3 * U, base - 37 * U); g.stroke();
+  g.strokeRect(67.3 * U, base - 37 * U, 3 * U, 4 * U);
+  g.beginPath(); g.moveTo(67.3 * U, base - 37 * U); g.lineTo(68.8 * U, base - 38.6 * U); g.lineTo(70.3 * U, base - 37 * U); g.stroke();
 
   // San Michele in Foro: facciata alta a loggette, angelo in cima
-  rect(44, 0, 14, 12);
-  rect(46, 12, 10, 9);
-  arches(44, 0, 14, 7, 5, '#5b3550');
-  for (let i = 0; i < 4; i++) arches(46.3, 12.4 + i * 2.1, 9.4, 1.6, 7, '#5b3550');
+  rect(82, 0, 14, 12);
+  rect(84, 12, 10, 9);
+  arches(82, 0, 14, 7, 5, '#5b3550');
+  for (let i = 0; i < 4; i++) arches(84.3, 12.4 + i * 2.1, 9.4, 1.6, 7, '#5b3550');
   g.fillStyle = ink;
-  g.beginPath(); g.moveTo(46 * U, base - 21 * U); g.lineTo(51 * U, base - 23.5 * U); g.lineTo(56 * U, base - 21 * U); g.fill();
-  rect(50.6, 23.5, 0.8, 2.2);
-  g.beginPath(); g.moveTo(51 * U, base - 25 * U); g.lineTo(49 * U, base - 26.6 * U); g.lineTo(51 * U, base - 25.6 * U); g.lineTo(53 * U, base - 26.6 * U); g.fill();
+  g.beginPath(); g.moveTo(84 * U, base - 21 * U); g.lineTo(89 * U, base - 23.5 * U); g.lineTo(94 * U, base - 21 * U); g.fill();
+  rect(88.6, 23.5, 0.8, 2.2);
+  g.beginPath(); g.moveTo(89 * U, base - 25 * U); g.lineTo(87 * U, base - 26.6 * U); g.lineTo(89 * U, base - 25.6 * U); g.lineTo(91 * U, base - 26.6 * U); g.fill();
 
   // Torre Guinigi con i lecci sulla sommità
-  rect(58, 0, 6, 30);
-  for (let i = 0; i < 5; i++) rect(58.6 + i * 1.1, 30, 0.6, 0.9);
-  for (let i = 0; i < 3; i++) arches(58.5, 8 + i * 7, 5, 3, 2, '#5b3550');
-  crown(61, 31.5, 4.2, 9, '#2f3a2c');
+  rect(112, 0, 6, 30);
+  for (let i = 0; i < 5; i++) rect(112.6 + i * 1.1, 30, 0.6, 0.9);
+  for (let i = 0; i < 3; i++) arches(112.5, 8 + i * 7, 5, 3, 2, '#5b3550');
+  crown(115, 31.5, 4.2, 9, '#2f3a2c');
 
   // Mura: cortina alberata e un baluardo a punta
   g.fillStyle = ink2;
   g.beginPath();
   g.moveTo(0, base + 2 * U);
   g.lineTo(0, base - 4 * U);
-  g.lineTo(44 * U, base - 4 * U);
-  g.lineTo(50 * U, base - 7 * U);     // baluardo
-  g.lineTo(56 * U, base - 4 * U);
-  g.lineTo(100 * U, base - 4 * U);
-  g.lineTo(100 * U, base + 2 * U);
+  g.lineTo(20 * U, base - 4 * U);
+  g.lineTo(26 * U, base - 7 * U);     // baluardo
+  g.lineTo(32 * U, base - 4 * U);
+  g.lineTo(122 * U, base - 4 * U);
+  g.lineTo(128 * U, base - 7 * U);    // baluardo
+  g.lineTo(134 * U, base - 4 * U);
+  g.lineTo(140 * U, base - 4 * U);
+  g.lineTo(140 * U, base + 2 * U);
   g.closePath(); g.fill();
-  for (let x = -2; x < 104; x += 3.2 + rnd() * 1.5) crown(x, 4.5 + (Math.abs(x - 50) < 5 ? 2.5 : 0), 2.6, 6, '#263022');
+  for (let x = -2; x < 144; x += 3.2 + rnd() * 1.5) crown(x, 4.5 + ((Math.abs(x - 26) < 5 || Math.abs(x - 128) < 5) ? 2.5 : 0), 2.6, 6, '#263022');
 
   // terra
   g.fillStyle = '#1f1420';
