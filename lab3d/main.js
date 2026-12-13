@@ -11,7 +11,7 @@ const TAIL = 3;           // passi di pausa a fine giro, prima di ricominciare
 const state = {
   list: [], parse: null, ex: null, steps: [],
   playing: false, t0: 0, step: 0.3, bpm: 90,
-  lastIdx: -1, scheduled: -1, loopN: 0,
+  lastIdx: -1, scheduled: -1, loopN: 0, zoom: 1,
 };
 
 let neck = null;
@@ -49,11 +49,23 @@ async function init() {
   sel.value = start >= 0 ? start : 0;
   sel.addEventListener('change', () => { stop(); choose(+sel.value); });
   $('play').addEventListener('click', () => state.playing ? stop() : play());
+  // zoom: − allontana, + avvicina; si ricorda fra una visita e l'altra
+  const saved = parseFloat(localStorage.getItem('lab3d.zoom'));
+  const narrow = window.matchMedia('(max-width: 600px)').matches;
+  setZoom(Number.isFinite(saved) ? saved : narrow ? 0.8 : 1);
+  $('zoom-in').addEventListener('click', () => setZoom(state.zoom / 1.15));
+  $('zoom-out').addEventListener('click', () => setZoom(state.zoom * 1.15));
   $('bpm').addEventListener('input', e => setBpm(+e.target.value));
   choose(+sel.value);
   onResize();
   window.addEventListener('resize', onResize);
   requestAnimationFrame(frame);
+}
+
+function setZoom(z) {
+  state.zoom = Math.min(1.6, Math.max(0.5, z));
+  if (neck) neck.zoom = state.zoom;
+  try { localStorage.setItem('lab3d.zoom', state.zoom.toFixed(3)); } catch (e) { /* storage non disponibile */ }
 }
 
 function choose(i) {
@@ -99,7 +111,9 @@ function position() {
     if ($('loop').checked) {
       const k = Math.floor(p / len);
       state.t0 += k * len * state.step;
-      state.scheduled -= k * len;
+      // a ogni giro si riparte da capo: nessun passo del nuovo giro è già prenotato
+      state.scheduled = -1;
+      state.lastIdx = -1;
       p -= k * len;
     } else { stop(); return state.steps.length - 1; }
   }

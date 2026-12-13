@@ -86,6 +86,7 @@ export class Neck3D {
     this.scene.fog = new THREE.Fog(0x8a4a5c, 34, 80);
     this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 200);
     this.camX = 6; this.lookX = 10;
+    this.zoom = 1;                  // <1 più vicino, >1 più lontano
     this.stringGlow = [0, 0, 0, 0, 0, 0];
     this.baseGlow = STRING_COLORS.map(c => new THREE.Color(c));
     this.buildLights();
@@ -380,7 +381,12 @@ export class Neck3D {
     this.lookX += (focus - this.lookX) * k;
     const lx = this.lookX;
     this.sky.offset.x = 0.5 * Math.min(1, Math.max(0, (lx - 3) / 30));
-    this.camera.position.set(lx + CAM.pos[0], CAM.pos[1], CAM.pos[2]);
+    // zoom: la telecamera si avvicina o si allontana dal punto osservato
+    const z = this.zoom;
+    this.camera.position.set(
+      lx + CAM.look[0] + (CAM.pos[0] - CAM.look[0]) * z,
+      CAM.look[1] + (CAM.pos[1] - CAM.look[1]) * z,
+      CAM.look[2] + (CAM.pos[2] - CAM.look[2]) * z);
     this.camera.up.set(...CAM.up).normalize();
     this.camera.lookAt(lx + CAM.look[0], CAM.look[1], CAM.look[2]);
     // i cerchi stanno sulle corde ma ruotati verso chi guarda, così il numero si legge
