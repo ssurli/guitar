@@ -77,6 +77,18 @@ async function init() {
   };
   regia.addEventListener('change', applyRegia);
   applyRegia();
+  // vista: Video (diagonale) o Seduto (manico più disteso); ignorata se l'URL forza ?cam=
+  const viewSel = $('view');
+  neckViews().then(VIEWS => {
+    Object.entries(VIEWS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.label; viewSel.appendChild(o); });
+    viewSel.value = VIEWS[localStorage.getItem('lab3d.view')] ? localStorage.getItem('lab3d.view') : 'video';
+    const applyView = () => {
+      if (neck && !new URLSearchParams(location.search).get('cam')) neck.setView(viewSel.value);
+      try { localStorage.setItem('lab3d.view', viewSel.value); } catch (e) { /* storage non disponibile */ }
+    };
+    viewSel.addEventListener('change', applyView);
+    applyView();
+  });
   choose(+sel.value);
   onResize();
   window.addEventListener('resize', onResize);
@@ -153,10 +165,14 @@ function schedule() {
       if (n.bendTo != null) {
         pluck(hz(n.string, n.fret), t, state.step * 0.5);
         pluck(hz(n.string, n.bendTo), t + state.step * 0.45, Math.min(1.4, state.step * 2.4));
-      } else pluck(hz(n.string, n.fret), t, Math.min(1.2, state.step * 2.2));
+      } else pluck(hz(n.string, n.fret), t, Math.min(1.2, state.step * 2.2), n.how !== 'pick');
     });
     state.scheduled = i;
   }
+}
+
+async function neckViews() {
+  try { return (await import('./neck3d.js')).VIEWS; } catch (e) { return { video: { label: 'Video' } }; }
 }
 
 let lastT = performance.now();

@@ -97,7 +97,8 @@ function impulse(c, secs) {
 
 export const hz = (string, fret) => 440 * Math.pow(2, (OPEN_MIDI[string] + fret - 69) / 12);
 
-export function pluck(freq, when, duration = 0.8) {
+// soft: nota in legato o tapping (senza plettro): attacco più dolce e un po' più piano
+export function pluck(freq, when, duration = 0.8, soft = false) {
   const c = audioCtx();
   const sr = c.sampleRate;
   const ring = Math.min(3, duration * Math.max(1.5, 130 / freq));
@@ -122,11 +123,11 @@ export function pluck(freq, when, duration = 0.8) {
   const atk = Math.floor(sr * 0.003), fade = Math.max(1, Math.floor(N * 0.12));
   for (let n = 0; n < N; n++) {
     const e = n < atk ? n / atk : n > N - fade ? (N - n) / fade : 1;
-    out[n] *= e * 0.8;
+    out[n] *= e * (soft ? 0.6 : 0.8);
   }
   const src = c.createBufferSource(); src.buffer = buf;
   const lpf = c.createBiquadFilter(); lpf.type = 'lowpass';
-  lpf.frequency.setValueAtTime(Math.min(9000, freq * 16), when);
+  lpf.frequency.setValueAtTime(Math.min(9000, freq * (soft ? 7 : 16)), when);
   lpf.frequency.exponentialRampToValueAtTime(Math.max(1000, freq * 4.5), when + ring * 0.5);
   const body = c.createBiquadFilter(); body.type = 'peaking';
   body.frequency.value = Math.min(260, Math.max(90, freq * 0.9)); body.Q.value = 1.1;

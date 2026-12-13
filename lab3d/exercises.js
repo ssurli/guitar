@@ -46,7 +46,7 @@ export async function loadExercises(url = '../index.html') {
     const up = sh.strings.map((st, k) => ({ string: st, fret: frets[k] }));
     const seq = [...up, ...up.slice(0, -1).reverse()];      // su e giù, senza ripetere la nota in cima
     list.push({ id: 'sweep:' + i, cat: 'sweep', catName: 'Sweep picking', title: 'Sweep ' + sh.name + ' in ' + KEYS[keyIdx],
-      bpmMid: 80, subdiv: 2, steps: seq.map((n, k) => ({ notes: [{ ...n, i: k }] })) });
+      bpmMid: 80, subdiv: 4, steps: seq.map((n, k) => ({ notes: [{ ...n, i: k }] })) });
   });
   // sequenza passata da un Play qualsiasi dell'app (?seq=1, vedi js/play3d.js)
   if (new URLSearchParams(location.search).get('seq') === '1') {
@@ -68,7 +68,7 @@ export async function loadExercises(url = '../index.html') {
 // Da tab ASCII a passi temporali (gli sweep arrivano già in passi): ogni nota è un ottavo, salvo ex.chords
 // (note nella stessa colonna suonano insieme). Stessa regola del Play dell'app.
 export function toSteps(ex, parse) {
-  if (ex.steps) return ex.steps.map((s, i) => ({ ...s, i }));
+  if (ex.steps) return markHow(ex.steps.map((s, i) => ({ ...s, i })), ex);
   const notes = parse(ex.tab).notes;
   const steps = [];
   notes.forEach(n => {
@@ -77,5 +77,20 @@ export function toSteps(ex, parse) {
     else steps.push({ notes: [n] });
   });
   steps.forEach((s, i) => { s.i = i; });
+  return markHow(steps, ex);
+}
+
+// Come si suona ogni nota: 'tap' (dito della destra, T nella tab), 'legato' (hammer-on o
+// pull-off dalla nota prima sulla stessa corda: nessuna plettrata) o 'pick'.
+// Negli sweep il plettro scivola da una corda all'altra: 'sweep'.
+export function markHow(steps, ex) {
+  let prev = null;
+  steps.forEach(st => st.notes.forEach(n => {
+    if (n.tap) n.how = 'tap';
+    else if (prev && prev.string === n.string && /[hp]/.test(prev.tech || '')) n.how = 'legato';
+    else n.how = ex && ex.cat === 'sweep' ? 'sweep' : 'pick';
+    if (n.how === 'legato') n.legato = prev.tech;          // 'h' o 'p'
+    prev = n;
+  }));
   return steps;
 }

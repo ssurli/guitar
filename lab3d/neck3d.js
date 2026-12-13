@@ -72,7 +72,7 @@ function numberTexture(text, { ring = false, fg = '#111', bg = '#fff', ringColor
       g.fillStyle = bg; g.beginPath(); g.arc(w / 2, h / 2, 104, 0, Math.PI * 2); g.fill();
     }
     g.fillStyle = fg;
-    g.font = `bold ${text.length > 1 ? 118 : 140}px "Space Mono", ui-monospace, monospace`;
+    g.font = `bold ${text.length > 2 ? 92 : text.length > 1 ? 118 : 140}px "Space Mono", ui-monospace, monospace`;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, w / 2, h / 2 + 8);
   });
@@ -82,6 +82,12 @@ function numberTexture(text, { ring = false, fg = '#111', bg = '#fff', ringColor
 
 // inquadratura: posizione e punto osservato relativi al punto seguito sul manico
 const CAM = { pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04] };
+// viste: «Video» (diagonale ripida, come i video social) e «Seduto» (manico più disteso
+// e appena inclinato, come guardarlo dalla posizione di chi suona; l'ordine delle corde resta quello della tab)
+export const VIEWS = {
+  video: { label: 'Video', pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04] },
+  seduto: { label: 'Seduto', pos: [22, 18, 15], look: [-5, 0, 0], up: [0.2, 1, 0], off: [0.12, 0.05] },
+};
 try { Object.assign(CAM, JSON.parse(new URLSearchParams(location.search).get('cam') || '{}')); } catch (e) { /* default */ }
 
 export class Neck3D {
@@ -115,6 +121,7 @@ export class Neck3D {
     this.buildMarkers();
     this.buildLift();
     this.buildBall();
+    this.buildHands();
   }
 
   // riflessi per metalli e legno: una piccola «stanza» al tramonto (cielo caldo, due finestre di luce)
@@ -405,6 +412,31 @@ export class Neck3D {
     }
   }
 
+  // tapping e legato: un dito della mano destra (scende sulla nota T e la «strappa» nel pull-off)
+  // e un arco sopra la corda fra le due note legate
+  buildHands() {
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe7b08a, roughness: 0.55, transparent: true, depthTest: false });
+    const finger = new THREE.Group();
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.6, 6, 14), skin);
+    f.position.y = 1.1;                              // la punta del dito è l'origine del gruppo
+    const nail = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshStandardMaterial({
+      color: 0xf6d8c8, roughness: 0.3, transparent: true, depthTest: false }));
+    nail.scale.set(1, 0.5, 0.35); nail.position.set(0, 0.55, 0.22);
+    finger.add(f, nail);
+    finger.children.forEach(c => { c.renderOrder = 8; });
+    finger.rotation.z = 0.35;
+    finger.scale.setScalar(1.5);                         // inclinato come una mano che arriva dal ponte
+    finger.visible = false;
+    this.finger = finger;
+    this.scene.add(finger);
+    this.slur = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+      color: 0xa3e635, transparent: true, depthTest: false, depthWrite: false }));
+    this.slur.renderOrder = 6;
+    this.slur.visible = false;
+    this.scene.add(this.slur);
+    this.slurKey = '';
+  }
+
   // sposta la corda s di 'amount' unità di lato, con il punto più lontano in xFinger
   bendString(s, xFinger, amount) {
     const st = this.strings[s];
@@ -425,12 +457,19 @@ export class Neck3D {
   }
 
   resize(w, h) {
+    this.w = w; this.h = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // sposta l'inquadratura: il manico sale a sinistra e lascia libero il basso a destra,
     // dove si vede la città
     this.camera.setViewOffset(w, h, w * CAM.off[0], h * CAM.off[1], w, h);
     this.camera.updateProjectionMatrix();
+  }
+
+  setView(name) {
+    const v = VIEWS[name] || VIEWS.video;
+    CAM.pos = v.pos; CAM.look = v.look; CAM.up = v.up; CAM.off = v.off;
+    if (this.w) this.resize(this.w, this.h);
   }
 
   pluckString(s) { this.stringGlow[s] = 1; }
@@ -444,39 +483,105 @@ export class Neck3D {
     const nxt = steps[Math.min(n - 1, i + 1)] ? steps[Math.min(n - 1, i + 1)].notes[0] : cur;
     const before = pos < 0;
 
-    // pallina: salta dalla nota corrente alla successiva con un arco
-    const a = new THREE.Vector3(noteX(cur.fret), STRING_Y + 0.5, stringZ(cur.string, noteX(cur.fret)));
-    const b = new THREE.Vector3(noteX(nxt.fret), STRING_Y + 0.5, stringZ(nxt.string, noteX(nxt.fret)));
+    // plettro: va solo sulle note plettrate; nel legato e nel tapping resta fermo (e sbiadito)
+    // sull'ultima nota plettrata, poi salta alla prossima. Negli sweep scivola senza saltare.
+    const how = k => (steps[k] && steps[k].notes[0].how) || 'pick';
+    const picked = k => /pick|sweep/.test(how(k));
+    let pa = -1;
+    for (let k = i; k >= 0; k--) if (picked(k)) { pa = k; break; }
+    const nextPicked = i + 1 < n && picked(i + 1);
+    const anyPick = steps.some((s2, k) => picked(k));
+    const at = k => {
+      const nn = steps[k].notes[0];
+      return new THREE.Vector3(noteX(nn.fret), STRING_Y + 0.5, stringZ(nn.string, noteX(nn.fret)));
+    };
+    const park = new THREE.Vector3(noteX(20) + 4, STRING_Y + 2.2, stringZ(3, noteX(20)));   // a riposo verso il corpo
+    const a = pa >= 0 ? at(pa) : park;
+    const b = nextPicked ? at(i + 1) : a;
     const t = before ? 0 : u;
-    const hop = 0.5 + a.distanceTo(b) * 0.12;
+    const glide = how(i) === 'sweep' && nextPicked && how(i + 1) === 'sweep' &&
+      Math.abs(steps[i].notes[0].string - steps[i + 1].notes[0].string) === 1;
+    const hop = glide ? 0.12 : 0.5 + a.distanceTo(b) * 0.12;
     const arcAt = tt => {
-      const e = tt * tt * (3 - 2 * tt);
+      const e = glide ? tt : tt * tt * (3 - 2 * tt);   // sweep: moto continuo, senza fermate
       const q = a.clone().lerp(b, e);
       q.y += hop * 4 * tt * (1 - tt);
       return q;
     };
     const p = arcAt(t);
+    const resting = !anyPick || (!picked(i) && !nextPicked) || pa < 0 && !nextPicked;
+    if (resting) p.y += 0.8;
     this.ball.position.copy(p);
+    this.pick.material.opacity += ((resting ? 0.35 : 1) - this.pick.material.opacity) * Math.min(1, dt * 8);
     // il plettro guarda verso la telecamera, punta in giù, inclinato nel verso del movimento
     this.ball.quaternion.copy(this.camera.quaternion);
     const lean = (b.x - a.x) * (t > 0 && t < 1 ? 0.06 : 0);
     this.pick.rotation.set(0, 0, Math.max(-0.5, Math.min(0.5, -0.25 - lean)));
     this.trail.forEach((m, j) => {
       const tt = t - (j + 1) * 0.035;
-      m.visible = tt > 0 && a.distanceTo(b) > 0.01;
+      m.visible = !glide && tt > 0 && a.distanceTo(b) > 0.01;
       if (!m.visible) return;
       m.position.copy(arcAt(tt));
       const f = 1 - j / this.trail.length;
       m.scale.setScalar(0.27 * f);
       m.material.opacity = 0.85 * f;
     });
+
+    // dito del tapping: si prepara sopra la nota T, la batte, poi si alza strappando la corda (pull-off)
+    const tapAt = k => steps[k] && steps[k].notes.find(nn => nn.how === 'tap');
+    const tNow = !before && tapAt(i), tNext = tapAt(i + 1) || (before && tapAt(0));
+    if (tNow || tNext) {
+      const nn = tNow || tNext;
+      const x = noteX(nn.fret), zS = stringZ(nn.string, x);
+      let h, side = 0;
+      if (tNow) {
+        h = u < 0.12 ? (1 - u / 0.12) * 0.9 : 0;                  // colpo
+        if (u > 0.7) { const r = (u - 0.7) / 0.3; h = r * 1.2; side = r * 0.35; }   // pull-off: verso il pavimento
+      } else h = 0.9 + (1 - (before ? 1 : u)) * 1.6;              // in arrivo
+      this.finger.position.set(x, STRING_Y + 0.12 + h, zS + side);
+      this.finger.visible = true;
+    } else this.finger.visible = false;
+
+    // arco fra due note legate (hammer-on, pull-off, tap) sulla stessa corda
+    const cn = !before && steps[i] && steps[i].notes[0];
+    const pn = cn && i > 0 && steps[i - 1].notes[0];
+    if (cn && pn && pn.string === cn.string && (cn.how === 'legato' || (pn.how === 'tap' && cn.how !== 'tap') || cn.how === 'tap')) {
+      const key = i + ':' + pn.fret + '>' + cn.fret + ':' + cn.string;
+      if (key !== this.slurKey) {
+        this.slurKey = key;
+        const x0 = noteX(pn.fret), x1 = noteX(cn.fret);
+        const p0 = new THREE.Vector3(x0, STRING_Y + 0.35, stringZ(cn.string, x0));
+        const p2 = new THREE.Vector3(x1, STRING_Y + 0.35, stringZ(cn.string, x1));
+        const p1 = p0.clone().lerp(p2, 0.5); p1.y += 0.6 + Math.abs(x1 - x0) * 0.12;
+        this.slur.geometry.dispose();
+        this.slur.geometry = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 24, 0.06, 6, false);
+        this.slur.material.color.set(cn.how === 'tap' ? 0x22d3ee : 0xa3e635);
+      }
+      this.slur.material.opacity = Math.max(0, 1 - u * 0.8);
+      this.slur.visible = true;
+    } else this.slur.visible = false;
+
     this.shadow.position.set(p.x, 0.02, p.z);
     this.shadow.material.opacity = 0.35 - 0.2 * Math.min(1, (p.y - STRING_Y) / 3);
 
     // telecamera: segue le note che arrivano (media delle prossime), con inerzia
     let sum = 0, cnt = 0;
     for (let k = i; k < Math.min(n, i + 4); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
-    const focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
+    let focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
+    // se le note vicine sono lontane fra loro (es. tap al 12 e legato al 5) l'inquadratura
+    // si allarga e si centra sull'intervallo, così restano tutte visibili
+    let lo = Infinity, hi = -Infinity;
+    for (let k = i - 1; k < i + 6 && n; k++) steps[((k % n) + n) % n].notes.forEach(nn => {   // l'esercizio gira in loop
+      const xx = noteX(nn.fret); lo = Math.min(lo, xx); hi = Math.max(hi, xx);
+    });
+    // anche di lato: si guarda verso le corde su cui stanno le note (il cantino è sul bordo lontano)
+    let zs = 0, zc = 0;
+    for (let k = i; k < i + 4 && n; k++) steps[k % n].notes.forEach(nn => { zs += stringZ(nn.string, noteX(nn.fret)); zc++; });
+    const zWant = zc ? 0.7 * zs / zc : 0;
+    this.lookZ = (this.lookZ || 0) + (zWant - (this.lookZ || 0)) * Math.min(1, dt * 2);
+    const spanWant = hi > lo ? Math.min(1.45, Math.max(1, (hi - lo) / 12)) : 1;
+    if (spanWant > 1.05) focus = 0.35 * focus + 0.65 * (lo + hi) / 2;
+    this.spanK = (this.spanK || 1) + (spanWant - (this.spanK || 1)) * Math.min(1, dt * 1.2);
     this.time += dt;
     if (this.regia) {
       // molla smorzata: il punto osservato accelera e frena come una gru da ripresa
@@ -501,8 +606,8 @@ export class Neck3D {
       lift = 0.08 * Math.abs(v);
       roll = 0.035 * v;
     }
-    const z = this.zoom * dist;
-    const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2]);
+    const z = this.zoom * dist * this.spanK;
+    const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2] + this.lookZ);
     const off = new THREE.Vector3(CAM.pos[0] - CAM.look[0], CAM.pos[1] - CAM.look[1], CAM.pos[2] - CAM.look[2])
       .multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit);
     off.y *= 1 + lift;
@@ -546,7 +651,12 @@ export class Neck3D {
         if (isCur && L < this.lift.length) {
           const lf = this.lift[L++];
           const xl = noteX(note.fret);
-          lf.material.map = numberTexture(String(note.fret), { ring: true, bg: '#fbbf24', fg: '#1a1208', ringColor: '#7c4a03' });
+          // colore secondo la tecnica: giallo plettrata, azzurro tap (T), verde legato (h / p)
+          lf.material.map = note.how === 'tap'
+            ? numberTexture('T' + note.fret, { ring: true, bg: '#22d3ee', fg: '#05202a', ringColor: '#0e5b6b' })
+            : note.how === 'legato'
+              ? numberTexture(note.legato + note.fret, { ring: true, bg: '#a3e635', fg: '#142004', ringColor: '#3f6212' })
+              : numberTexture(String(note.fret), { ring: true, bg: '#fbbf24', fg: '#1a1208', ringColor: '#7c4a03' });
           lf.position.set(xl, STRING_Y + 0.3, stringZ(note.string, xl) + bendOff(note));
           lf.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
           lf.scale.setScalar(0.9 + 0.12 * Math.sin(u * Math.PI));
