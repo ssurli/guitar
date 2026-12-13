@@ -16,7 +16,7 @@ tasto corrente evidenziato, corda suonata che si accende in arancio, tab scorrev
 |---|---|
 | `index.html` | palco 9:16 e controlli |
 | `main.js` | tempo, scheduler audio, collegamento fra vista 3D e tab |
-| `neck3d.js` | scena three.js: manico elettrico generato in codice (tastiera scura con filetto, tasti jumbo, intarsi a pinna di squalo), cerchi (ombra sul tasto, indicatore sopra la corda), plettro, telecamera |
+| `neck3d.js` | scena three.js (tone mapping ACES, riflessi da environment map, ombre delle corde, regia della telecamera): manico elettrico generato in codice (tastiera scura con filetto, tasti jumbo, intarsi a pinna di squalo), cerchi (ombra sul tasto, indicatore sopra la corda), plettro, telecamera |
 | `tabstrip.js` | tab scorrevole (canvas 2D) |
 | `lucca-sky.js` | sfondo: tramonto su Lucca stilizzata (Mura, Duomo, Torre delle Ore, San Michele, Torre Guinigi) |
 | `exercises.js` | legge `TECH_EXERCISES` e `techTabParse` da `../index.html` |
