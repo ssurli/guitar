@@ -541,7 +541,7 @@ export class Neck3D {
   // tapping e legato: un dito della mano destra (scende sulla nota T e la «strappa» nel pull-off)
   // e un arco sopra la corda fra le due note legate
   buildHands() {
-    // indice della mano destra: tre falangi con le nocche, unghia, dorso della mano accennato.
+    // indice della mano destra: si vede solo la falangetta con l'unghia (il resto distraeva).
     // Arriva dal lato del corpo (inclinato verso il ponte), la punta è l'origine del gruppo.
     const skin = new THREE.MeshStandardMaterial({ color: 0xe2a885, roughness: 0.6, transparent: true, depthTest: false });
     const finger = new THREE.Group();
@@ -557,10 +557,11 @@ export class Neck3D {
     const pr = seg(0.33, 1.0); pr.position.y = 0.7; proxJ.add(pr);
     const hand = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skin);       // dorso della mano
     hand.scale.set(1.2, 0.7, 0.9); hand.position.set(0.5, 1.75, 0.1); proxJ.add(hand);
-    midJ.add(proxJ); tipJ.add(midJ); finger.add(tipJ);
+    void midJ; void proxJ;                            // solo la falangetta (richiesta dell'utente)
+    finger.add(tipJ);
     finger.traverse(c => { if (c.isMesh) c.renderOrder = 8; });
     finger.rotation.set(0, 0, -0.45);                 // inclinato verso il ponte: la mano viene dal corpo
-    finger.scale.setScalar(1.15);
+    finger.scale.setScalar(1.3);
     finger.visible = false;
     this.finger = finger;
     this.scene.add(finger);
@@ -723,7 +724,7 @@ export class Neck3D {
     const zWant = zc ? 0.7 * zs / zc : 0;
     this.lookZ = (this.lookZ || 0) + (zWant - (this.lookZ || 0)) * Math.min(1, dt * 0.8);
     let spanWant = hi > lo ? Math.min(1.45, Math.max(1, (hi - lo) / 12)) : 1;
-    if (spanWant > 1.05) focus = 0.35 * focus + 0.65 * (lo + hi) / 2;
+    if (spanWant > 1.05) focus = (lo + hi) / 2;     // note lontane: si centra tutto l'intervallo
     // l'inquadratura cambia solo quando serve: finché le note restano vicine al centro
     // la telecamera sta ferma (niente movimenti a ogni nota)
     if (this.camTarget == null || Math.abs(focus - this.camTarget) > 3.5) this.camTarget = focus;
@@ -754,7 +755,7 @@ export class Neck3D {
       lift = 0.03 * Math.abs(v);
       roll = 0.01 * v;
     }
-    const z = this.zoom * dist * this.spanK;
+    const z = this.zoom * dist * this.spanK * (this.fitK || 1);
     const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2] + this.lookZ);
     const off = new THREE.Vector3(CAM.pos[0] - CAM.look[0], CAM.pos[1] - CAM.look[1], CAM.pos[2] - CAM.look[2])
       .multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit);
@@ -763,6 +764,17 @@ export class Neck3D {
     this.camera.up.set(...CAM.up).normalize();
     this.camera.lookAt(look);
     if (roll) this.camera.rotateZ(roll);
+    // controllo finale: le note vicine (passata, corrente, prossime) devono stare nell'inquadratura.
+    // Se una esce dai bordi la telecamera si allontana piano; quando c'è spazio torna vicina.
+    this.camera.updateMatrixWorld();
+    let edge = 0;
+    const pv = new THREE.Vector3();
+    for (let k = i - 1; k < i + 4 && n; k++) steps[((k % n) + n) % n].notes.forEach(nn => {
+      pv.set(NX(nn), STRING_Y, stringZ(nn.string, NX(nn))).project(this.camera);
+      edge = Math.max(edge, Math.abs(pv.x), pv.y > 0 ? pv.y / 0.55 : Math.abs(pv.y));   // in alto c'è la tab
+    });
+    const fk = this.fitK || 1;
+    this.fitK = Math.min(1.8, Math.max(1, fk + (edge > 0.85 ? dt * 0.9 : edge < 0.6 ? -dt * 0.25 : 0)));
     // il sole e la sua ombra seguono la zona inquadrata
     this.sun.position.set(look.x + 20, 30, 25);
     this.sun.target.position.copy(look);
