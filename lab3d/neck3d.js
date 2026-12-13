@@ -338,20 +338,27 @@ export class Neck3D {
   // corpo superstrat: rosso metallizzato lucido, un humbucker al ponte, ponte cromato, manopola del volume.
   // Si vede quando si suona sui tasti alti e dà la misura della chitarra intera.
   buildBody(g) {
-    const TOP = -0.95, DEPTH = 4;
+    const TOP = -0.95, DEPTH = 2.9;      // spessore ~45 mm con la smussatura
     const sh = new THREE.Shape();                 // piano (x, y) con y = -z: y > 0 è il lato dei cantini
-    sh.moveTo(42, 3.2);
-    sh.bezierCurveTo(41, 6, 38.5, 7.5, 39, 8.6);       // corno dei cantini, più corto (accesso ai tasti alti)
-    sh.bezierCurveTo(40, 11.2, 48, 11, 58, 14);
-    sh.bezierCurveTo(68, 15.6, 78, 13, 78.5, 7);
-    sh.bezierCurveTo(80.5, 2, 80.5, -2, 78.5, -7);
-    sh.bezierCurveTo(78, -13, 68, -15.6, 58, -14);
-    sh.bezierCurveTo(48, -12.6, 35, -12.4, 33, -9.2);   // corno dei bassi, più lungo
-    sh.bezierCurveTo(31.4, -6.4, 37.5, -4.6, 40, -3.2);
-    sh.lineTo(42, 3.2);
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: DEPTH, bevelEnabled: true, bevelThickness: 0.7, bevelSize: 0.7, bevelSegments: 5, curveSegments: 40 });
+    // misure reali in scala (60 unità = 648 mm, 25,5"): corpo lungo ~41 cm e largo ~32 cm,
+    // manico che entra nel corpo al 16° tasto; corno dei bassi fino al 13° circa, cantini al 15°
+    sh.moveTo(37.4, 2.9);
+    sh.bezierCurveTo(37.2, 5.6, 36.2, 7.4, 35.2, 8.6);      // spalla mancante dei cantini
+    sh.bezierCurveTo(34.4, 9.6, 34.8, 10.8, 36.4, 11.2);    // punta del corno dei cantini
+    sh.bezierCurveTo(39.5, 12.2, 43, 12.8, 46.5, 12.0);     // fianco superiore
+    sh.bezierCurveTo(49.5, 11.3, 51.5, 11.4, 54, 12.8);     // vita
+    sh.bezierCurveTo(57, 14.6, 62, 15.6, 66, 14.2);         // fianco inferiore
+    sh.bezierCurveTo(68.6, 12.8, 69.7, 6, 69.7, 0);         // coda
+    sh.bezierCurveTo(69.7, -6, 68.6, -12.8, 66, -14.4);
+    sh.bezierCurveTo(62, -15.8, 57, -14.8, 54, -13.2);
+    sh.bezierCurveTo(51.5, -11.9, 49.5, -11.8, 46.5, -12.6); // vita dal lato dei bassi
+    sh.bezierCurveTo(42, -13.6, 35, -13.4, 32.2, -12.0);    // fianco superiore verso il corno
+    sh.bezierCurveTo(30.6, -11.2, 30.8, -9.4, 32.4, -8.6);  // punta del corno dei bassi
+    sh.bezierCurveTo(35, -7.2, 37.3, -5.8, 37.4, -2.9);     // spalla dei bassi
+    sh.lineTo(37.4, 2.9);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: DEPTH, bevelEnabled: true, bevelThickness: 0.65, bevelSize: 0.65, bevelSegments: 5, curveSegments: 40 });
     geo.rotateX(-Math.PI / 2);                    // (x, y, z) -> (x, z, -y): piano xy -> xz, estrusione verso l'alto
-    geo.translate(0, TOP - DEPTH - 0.7, 0);
+    geo.translate(0, TOP - DEPTH - 0.65, 0);
     const paint = new THREE.MeshPhysicalMaterial({ color: 0xa0101c, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
     const body = new THREE.Mesh(geo, paint);
     body.receiveShadow = true;
@@ -379,9 +386,9 @@ export class Neck3D {
     }
     // manopola del volume, sul lato dei cantini
     const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 0.9, 24), black);
-    knob.position.set(67, top + 0.45, -8.5); knob.castShadow = true; g.add(knob);
+    knob.position.set(64.5, top + 0.45, -9.5); knob.castShadow = true; g.add(knob);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.05, 20), chrome);
-    cap.position.set(67, top + 0.92, -8.5); g.add(cap);
+    cap.position.set(64.5, top + 0.92, -9.5); g.add(cap);
   }
 
   // paletta 6 in linea (stile superstrat): acero, meccaniche sul lato dei bassi,
