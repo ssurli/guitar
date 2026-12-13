@@ -1,5 +1,5 @@
 import { loadExercises, toSteps } from './exercises.js';
-import { audioCtx, pluck, hz } from './audio.js';
+import { audioCtx, pluck, hz, setTone, TONES } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 
 const $ = id => document.getElementById(id);
@@ -44,11 +44,23 @@ async function init() {
     o.value = i; o.textContent = ex.title;
     group.appendChild(o);
   });
-  const want = new URLSearchParams(location.search).get('ex');
+  const qs = new URLSearchParams(location.search);
+  const want = qs.get('seq') === '1' ? 'seq' : qs.get('ex');
   const start = Math.max(0, state.list.findIndex(e => e.id === want));
   sel.value = start >= 0 ? start : 0;
   sel.addEventListener('change', () => { stop(); choose(+sel.value); });
   $('play').addEventListener('click', () => state.playing ? stop() : play());
+  // suono: pulito / crunch / lead, ricordato fra una visita e l'altra
+  const toneSel = $('tone');
+  Object.entries(TONES).forEach(([k, t]) => { const o = document.createElement('option'); o.value = k; o.textContent = t.label; toneSel.appendChild(o); });
+  let savedTone = 'crunch';
+  try { savedTone = localStorage.getItem('lab3d.tone') || 'crunch'; } catch (e) { /* storage non disponibile */ }
+  toneSel.value = TONES[savedTone] ? savedTone : 'crunch';
+  setTone(toneSel.value);
+  toneSel.addEventListener('change', () => {
+    setTone(toneSel.value);
+    try { localStorage.setItem('lab3d.tone', toneSel.value); } catch (e) { /* storage non disponibile */ }
+  });
   // zoom: − allontana, + avvicina; si ricorda fra una visita e l'altra
   const saved = parseFloat(localStorage.getItem('lab3d.zoom'));
   const narrow = window.matchMedia('(max-width: 600px)').matches;
@@ -80,7 +92,7 @@ function choose(i) {
 function setBpm(bpm) {
   const pos = position();
   state.bpm = bpm;
-  state.step = 30 / bpm;       // ogni nota della tab = un ottavo, come nell'app
+  state.step = 30 / bpm / ((state.ex && state.ex.subdiv) || 1);   // ottavi (sedicesimi negli sweep)
   $('bpm-val').textContent = bpm + ' BPM';
   if (state.playing) {         // il cambio di tempo non fa saltare la posizione
     const c = audioCtx();

@@ -29,18 +29,46 @@ export async function loadExercises(url = '../index.html') {
   const src = await res.text();
   const exBlock = sliceBlock(src, 'const TECH_EXERCISES = {', '\n};');
   const parseBlock = sliceBlock(src, 'function techTabParse(tab) {', '\n}');
+  // forme di sweep e loro trasporto (SWEEP_SHAPES, il blocco che le completa, sweepFrets)
+  const a = src.indexOf('const SWEEP_SHAPES = [');
+  const b = src.indexOf('const TECH_EXERCISES = {', a);
+  const sweepBlock = a >= 0 && b > a ? src.slice(a, b) : 'const SWEEP_SHAPES = []; function sweepFrets() { return []; }';
   // eslint-disable-next-line no-new-func
-  const out = new Function(exBlock + '\n' + parseBlock + '\nreturn { TECH_EXERCISES, techTabParse };')();
+  const out = new Function(exBlock + '\n' + parseBlock + '\n' + sweepBlock +
+    '\nreturn { TECH_EXERCISES, techTabParse, SWEEP_SHAPES, sweepFrets };')();
   const list = [];
+  // sweep: arpeggio su e giù nella tonalità scelta (?key=0..11, come nell'app; La se manca)
+  const kp = parseInt(new URLSearchParams(location.search).get('key'), 10);
+  const keyIdx = Number.isInteger(kp) && kp >= 0 && kp < 12 ? kp : 9;
+  const KEYS = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'];
+  out.SWEEP_SHAPES.forEach((sh, i) => {
+    const frets = out.sweepFrets(keyIdx, sh);
+    const up = sh.strings.map((st, k) => ({ string: st, fret: frets[k] }));
+    const seq = [...up, ...up.slice(0, -1).reverse()];      // su e giù, senza ripetere la nota in cima
+    list.push({ id: 'sweep:' + i, cat: 'sweep', catName: 'Sweep picking', title: 'Sweep ' + sh.name + ' in ' + KEYS[keyIdx],
+      bpmMid: 80, subdiv: 2, steps: seq.map((n, k) => ({ notes: [{ ...n, i: k }] })) });
+  });
+  // sequenza passata da un Play qualsiasi dell'app (?seq=1, vedi js/play3d.js)
+  if (new URLSearchParams(location.search).get('seq') === '1') {
+    try {
+      const sq = JSON.parse(localStorage.getItem('lab3d.seq') || 'null');
+      if (sq && Array.isArray(sq.steps) && sq.steps.length) {
+        let k = 0;
+        list.unshift({ id: 'seq', cat: 'seq', catName: "Dall'app", title: sq.title || 'Sequenza', bpmMid: sq.bpm || 80,
+          steps: sq.steps.map(st => ({ notes: st.notes.map(n => ({ string: n.string, fret: n.fret, i: k++ })) })) });
+      }
+    } catch (e) { /* sequenza illeggibile: si mostra la lista normale */ }
+  }
   Object.entries(out.TECH_EXERCISES).forEach(([cat, arr]) => {
     arr.forEach((ex, i) => list.push({ id: cat + ':' + i, cat, catName: CATEGORY_NAMES[cat] || cat, ...ex }));
   });
   return { list, parse: out.techTabParse };
 }
 
-// Da tab ASCII a passi temporali: ogni nota è un ottavo, salvo ex.chords
+// Da tab ASCII a passi temporali (gli sweep arrivano già in passi): ogni nota è un ottavo, salvo ex.chords
 // (note nella stessa colonna suonano insieme). Stessa regola del Play dell'app.
 export function toSteps(ex, parse) {
+  if (ex.steps) return ex.steps.map((s, i) => ({ ...s, i }));
   const notes = parse(ex.tab).notes;
   const steps = [];
   notes.forEach(n => {
