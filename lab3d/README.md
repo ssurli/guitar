@@ -6,6 +6,7 @@ tasto corrente evidenziato, corda suonata che si accende in arancio, tab scorrev
 
 - Apri `lab3d/` dallo stesso server dell'app (`python3 -m http.server`, poi http://localhost:8000/lab3d/).
 - `?ex=legato:1` apre direttamente un esercizio (categoria:indice, come in `TECH_EXERCISES`). `?ex=sweep:2&key=4` apre uno sweep (forma di `SWEEP_SHAPES`, tonalità 0–11).
+- Vista «Video» o «Seduto» e interruttore «Regia» nei controlli. Nel tapping un dito scende sulla nota T; le note in legato (h/p) sono verdi e il plettro resta fermo.
 - `?seq=1` mostra la sequenza registrata da un Play qualsiasi dell'app (pulsante «🎸 3D» aggiunto da `js/play3d.js`, passata in `localStorage['lab3d.seq']`).
 - Nessuna build: moduli ES nativi e una import map.
 - `&cam={"pos":[17,24,12],"look":[-4,0,0],"off":[0.13,0.04]}` prova un'altra inquadratura (valori di `CAM` in `neck3d.js`).

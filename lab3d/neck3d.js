@@ -82,6 +82,12 @@ function numberTexture(text, { ring = false, fg = '#111', bg = '#fff', ringColor
 
 // inquadratura: posizione e punto osservato relativi al punto seguito sul manico
 const CAM = { pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04] };
+// viste: «Video» (diagonale ripida, come i video social) e «Seduto» (manico più disteso
+// e appena inclinato, come guardarlo dalla posizione di chi suona; l'ordine delle corde resta quello della tab)
+export const VIEWS = {
+  video: { label: 'Video', pos: [17, 24, 12], look: [-4, 0, 0], up: [0, 1, 0], off: [0.13, 0.04] },
+  seduto: { label: 'Seduto', pos: [22, 18, 15], look: [-5, 0, 0], up: [0.2, 1, 0], off: [0.12, 0.05] },
+};
 try { Object.assign(CAM, JSON.parse(new URLSearchParams(location.search).get('cam') || '{}')); } catch (e) { /* default */ }
 
 export class Neck3D {
@@ -418,7 +424,8 @@ export class Neck3D {
     nail.scale.set(1, 0.5, 0.35); nail.position.set(0, 0.55, 0.22);
     finger.add(f, nail);
     finger.children.forEach(c => { c.renderOrder = 8; });
-    finger.rotation.z = 0.35;                         // inclinato come una mano che arriva dal ponte
+    finger.rotation.z = 0.35;
+    finger.scale.setScalar(1.5);                         // inclinato come una mano che arriva dal ponte
     finger.visible = false;
     this.finger = finger;
     this.scene.add(finger);
@@ -450,12 +457,19 @@ export class Neck3D {
   }
 
   resize(w, h) {
+    this.w = w; this.h = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // sposta l'inquadratura: il manico sale a sinistra e lascia libero il basso a destra,
     // dove si vede la città
     this.camera.setViewOffset(w, h, w * CAM.off[0], h * CAM.off[1], w, h);
     this.camera.updateProjectionMatrix();
+  }
+
+  setView(name) {
+    const v = VIEWS[name] || VIEWS.video;
+    CAM.pos = v.pos; CAM.look = v.look; CAM.up = v.up; CAM.off = v.off;
+    if (this.w) this.resize(this.w, this.h);
   }
 
   pluckString(s) { this.stringGlow[s] = 1; }
@@ -553,7 +567,21 @@ export class Neck3D {
     // telecamera: segue le note che arrivano (media delle prossime), con inerzia
     let sum = 0, cnt = 0;
     for (let k = i; k < Math.min(n, i + 4); k++) { sum += noteX(steps[k].notes[0].fret); cnt++; }
-    const focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
+    let focus = cnt ? 0.5 * noteX(cur.fret) + 0.5 * sum / cnt : 10;
+    // se le note vicine sono lontane fra loro (es. tap al 12 e legato al 5) l'inquadratura
+    // si allarga e si centra sull'intervallo, così restano tutte visibili
+    let lo = Infinity, hi = -Infinity;
+    for (let k = i - 1; k < i + 6 && n; k++) steps[((k % n) + n) % n].notes.forEach(nn => {   // l'esercizio gira in loop
+      const xx = noteX(nn.fret); lo = Math.min(lo, xx); hi = Math.max(hi, xx);
+    });
+    // anche di lato: si guarda verso le corde su cui stanno le note (il cantino è sul bordo lontano)
+    let zs = 0, zc = 0;
+    for (let k = i; k < i + 4 && n; k++) steps[k % n].notes.forEach(nn => { zs += stringZ(nn.string, noteX(nn.fret)); zc++; });
+    const zWant = zc ? 0.7 * zs / zc : 0;
+    this.lookZ = (this.lookZ || 0) + (zWant - (this.lookZ || 0)) * Math.min(1, dt * 2);
+    const spanWant = hi > lo ? Math.min(1.45, Math.max(1, (hi - lo) / 12)) : 1;
+    if (spanWant > 1.05) focus = 0.35 * focus + 0.65 * (lo + hi) / 2;
+    this.spanK = (this.spanK || 1) + (spanWant - (this.spanK || 1)) * Math.min(1, dt * 1.2);
     this.time += dt;
     if (this.regia) {
       // molla smorzata: il punto osservato accelera e frena come una gru da ripresa
@@ -578,8 +606,8 @@ export class Neck3D {
       lift = 0.08 * Math.abs(v);
       roll = 0.035 * v;
     }
-    const z = this.zoom * dist;
-    const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2]);
+    const z = this.zoom * dist * this.spanK;
+    const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2] + this.lookZ);
     const off = new THREE.Vector3(CAM.pos[0] - CAM.look[0], CAM.pos[1] - CAM.look[1], CAM.pos[2] - CAM.look[2])
       .multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit);
     off.y *= 1 + lift;
