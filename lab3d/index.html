@@ -7,7 +7,8 @@
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<script type="importmap">{ "imports": { "three": "./vendor/three.min.js" } }</script>
+<!-- ?v=: a ogni rilascio cambia il numero, così il browser non mescola file vecchi e nuovi -->
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=55", "./neck3d.js": "./neck3d.js?v=55", "./exercises.js": "./exercises.js?v=55", "./audio.js": "./audio.js?v=55", "./tabstrip.js": "./tabstrip.js?v=55", "./lucca-sky.js": "./lucca-sky.js?v=55" } }</script>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -31,6 +32,16 @@
   .controls label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
   .zoom { position: absolute; right: 10px; top: calc(38px + 18% + 6px); display: flex; gap: 6px; }
   .zoom button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(20,14,22,.55); color: #fff; font: 700 18px/1 Inter, system-ui, sans-serif; backdrop-filter: blur(4px); }
+  /* schermo largo (PC, tablet orizzontale): palco orizzontale grande, il manico corre da sinistra a destra */
+  @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+    body { padding: 10px 16px; gap: 10px; justify-content: flex-start; }
+    #stage { height: auto; width: min(calc(100vw - 32px), calc((100dvh - 120px) * 16 / 9)); aspect-ratio: 16 / 9; }
+    #tab { height: 20%; }
+    .nextbox, .zoom { top: calc(38px + 20% + 8px); }
+    .nextbox b { font-size: 24px; }
+    .meta { display: none; }
+    .controls { max-width: none; }
+  }
   /* telefono: il palco occupa tutta la larghezza e quasi tutta l'altezza */
   @media (max-width: 600px) {
     body { padding: 0 0 8px; gap: 8px; justify-content: flex-start; }
@@ -66,6 +77,6 @@
     <label title="La telecamera segue le note come una ripresa: gira e si allontana nei cambi di posizione"><input id="regia" type="checkbox" checked> Regia</label>
   </div>
   <p class="meta"><b id="ex-title"></b><br>Prototipo: una vista 3D degli esercizi di Tecnica. Usa gli stessi esercizi dell'app. <a href="../">Torna all'app</a></p>
-  <script type="module" src="main.js"></script>
+  <script type="module" src="main.js?v=55"></script>
 </body>
 </html>

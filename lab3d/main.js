@@ -80,6 +80,7 @@ async function init() {
   // vista: Video (diagonale) o Seduto (manico più disteso); ignorata se l'URL forza ?cam=
   const viewSel = $('view');
   neckViews().then(VIEWS => {
+    if (!VIEWS) VIEWS = { video: { label: 'Video' } };   // file vecchio in cache: almeno una voce
     Object.entries(VIEWS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.label; viewSel.appendChild(o); });
     viewSel.value = VIEWS[localStorage.getItem('lab3d.view')] ? localStorage.getItem('lab3d.view') : 'video';
     const applyView = () => {
