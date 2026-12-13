@@ -93,6 +93,7 @@ export class Neck3D {
     this.buildNeck();
     this.buildFretNumbers();
     this.buildMarkers();
+    this.buildLift();
     this.buildBall();
   }
 
@@ -289,10 +290,39 @@ export class Neck3D {
     }
   }
 
+  buildLift() {
+    // indicatore della nota che suona: sta sopra la corda (e la segue nel bend);
+    // sul tasto sotto resta il cerchio piatto come un'ombra
+    this.lift = [];
+    const geo = new THREE.CircleGeometry(0.66, 40);
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false }));
+      m.rotation.order = 'YXZ';
+      m.visible = false;
+      m.renderOrder = 6.5;
+      this.scene.add(m);
+      this.lift.push(m);
+    }
+  }
+
   buildBall() {
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 16),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3, depthTest: false, transparent: true }));
-    this.ball.renderOrder = 7;
+    // plettro (forma classica a goccia) al posto della pallina: la punta tocca la nota
+    const pk = new THREE.Shape();
+    pk.moveTo(0, 0);                                   // punta
+    pk.bezierCurveTo(-0.18, 0.12, -0.62, 0.62, -0.6, 1.02);
+    pk.bezierCurveTo(-0.58, 1.32, -0.25, 1.42, 0, 1.42);
+    pk.bezierCurveTo(0.25, 1.42, 0.58, 1.32, 0.6, 1.02);
+    pk.bezierCurveTo(0.62, 0.62, 0.18, 0.12, 0, 0);
+    const pkGeo = new THREE.ExtrudeGeometry(pk, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 20 });
+    pkGeo.translate(0, 0, -0.03);
+    this.ball = new THREE.Group();                    // si muove come la pallina di prima
+    const pick = new THREE.Mesh(pkGeo, new THREE.MeshStandardMaterial({
+      color: 0xff8a1f, emissive: 0xff7a1a, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.05,
+      depthTest: false, transparent: true }));
+    pick.renderOrder = 7;
+    pick.scale.setScalar(0.62);
+    this.pick = pick;
+    this.ball.add(pick);
     this.scene.add(this.ball);
     this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -361,6 +391,10 @@ export class Neck3D {
     };
     const p = arcAt(t);
     this.ball.position.copy(p);
+    // il plettro guarda verso la telecamera, punta in giù, inclinato nel verso del movimento
+    this.ball.quaternion.copy(this.camera.quaternion);
+    const lean = (b.x - a.x) * (t > 0 && t < 1 ? 0.06 : 0);
+    this.pick.rotation.set(0, 0, Math.max(-0.5, Math.min(0.5, -0.25 - lean)));
     this.trail.forEach((m, j) => {
       const tt = t - (j + 1) * 0.035;
       m.visible = tt > 0 && a.distanceTo(b) > 0.01;
@@ -393,7 +427,16 @@ export class Neck3D {
     const dx = lx + CAM.look[0] - this.camera.position.x, dz = CAM.look[2] - this.camera.position.z;
     const yaw = Math.atan2(-dx, -dz);
 
-    // cerchi: la nota corrente e le prossime, la passata svanisce
+    // spostamento laterale della corda in bend sotto il dito (stessa curva di bendString più giù)
+    const bendOff = nn => {
+      if (before || nn.bendTo == null) return 0;
+      const amt = Math.min(1, u / 0.45);
+      return (nn.string <= 3 ? 1 : -1) * (nn.bendTo - nn.fret) * 0.42 * amt * amt * (3 - 2 * amt);
+    };
+    let L = 0;
+    const SHADOW = { ring: true, bg: 'rgba(0,0,0,0.5)', fg: 'rgba(251,191,36,0.85)', ringColor: 'rgba(251,191,36,0.7)' };
+
+    // cerchi: la nota corrente e le prossime, la passata resta come ombra e svanisce
     let m = 0;
     const seen = new Set();
     for (let k2 = i - 1; k2 < Math.min(n, i + 10) && m < this.markers.length; k2++) {
@@ -406,20 +449,32 @@ export class Neck3D {
         const rel = k2 - pos;              // <0 passata, 0..1 corrente
         const isCur = k2 === i && !before;
         // corrente: disco giallo; prossime: disco scuro con anello chiaro
-        mk.material.map = isCur
-          ? numberTexture(String(note.fret), { ring: true, bg: '#fbbf24', fg: '#1a1208', ringColor: '#7c4a03' })
+        // corrente e passate: ombra sul tasto; prossime: disco scuro con anello chiaro
+        mk.material.map = (isCur || rel < 0)
+          ? numberTexture(String(note.fret), SHADOW)
           : numberTexture(String(note.fret), { ring: true, bg: 'rgba(20,16,20,0.85)', fg: '#ffffff', ringColor: 'rgba(255,255,255,0.75)' });
+        if (isCur && L < this.lift.length) {
+          const lf = this.lift[L++];
+          const xl = noteX(note.fret);
+          lf.material.map = numberTexture(String(note.fret), { ring: true, bg: '#fbbf24', fg: '#1a1208', ringColor: '#7c4a03' });
+          lf.position.set(xl, STRING_Y + 0.3, stringZ(note.string, xl) + bendOff(note));
+          lf.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
+          lf.scale.setScalar(0.9 + 0.12 * Math.sin(u * Math.PI));
+          lf.material.opacity = 1;
+          lf.visible = true;
+        }
         mk.material.opacity = rel < -0.5 ? Math.max(0, 1 + (rel + 0.5) * 2) : Math.max(0.3, 1 - Math.max(0, rel) * 0.1);
         const x = noteX(note.fret);
         mk.position.set(x, 0.012, stringZ(note.string, x));
         mk.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
-        const s = isCur ? 1.25 + 0.15 * Math.sin(u * Math.PI) : 1;
+        const s = isCur ? 1.25 : 1;
         mk.scale.setScalar(s);
         mk.renderOrder = isCur ? 5.5 : 5;   // la nota corrente sopra le altre
         mk.visible = true;
       }
     }
     for (; m < this.markers.length; m++) this.markers[m].visible = false;
+    for (; L < this.lift.length; L++) this.lift[L].visible = false;
 
     // numeri dei tasti: più visibili vicino al punto osservato
     const curFrets = before ? new Set() : new Set(steps[i].notes.map(nn => nn.fret));

@@ -10552,6 +10552,7 @@ window.addEventListener('DOMContentLoaded', function() {
           <button class="play-btn" onclick="playSweepArp(false)" style="padding:8px 16px;font-size:13px">▲ Play Up</button>
           <button class="play-btn" onclick="playSweepArp(true)" style="padding:8px 16px;font-size:13px">▼ Play Down</button>
           <button class="play-btn" onclick="playSweepArp(null)" style="padding:8px 16px;font-size:13px;background:rgba(245,158,11,0.15)">↑↓ Up+Down</button>
+          <a class="play-btn" id="sweep-3d" href="lab3d/?ex=sweep:0&amp;key=9" title="Apri lo sweep sul manico 3D" style="padding:8px 16px;font-size:13px;text-decoration:none;background:rgba(168,85,247,0.18)">🎸 3D</a>
         </div>
         <div id="sweep-players" style="margin-top:12px"></div>
       </div>
@@ -13405,6 +13406,8 @@ function renderSweepPanel() {
 
   document.getElementById('sweep-diagram').innerHTML = svg;
   document.getElementById('sweep-shape-name').textContent = keyName + ' ' + shape.name;
+  const link3d = document.getElementById('sweep-3d');
+  if (link3d) link3d.href = `lab3d/?ex=sweep:${_sweepShapeIdx}&key=${keyIdx}`;
 
   // Intervals
   const intervals = shape.intervals || [];
@@ -13918,6 +13921,7 @@ function showChordScaleSubpage(tab) {
 <script src="js/pitch-loop.js" defer></script>
 <script src="js/srs-analytics.js" defer></script>
 <script src="js/fc-ui.js" defer></script>
+<script src="js/play3d.js" defer></script>
 
 <!-- ═══════════ BOTTOM-NAV 4 voci (IA_REDESIGN §2.1 — B-01/B-02) ═══════════ -->
 <div class="bottom-nav" id="bottom-nav" role="navigation" aria-label="Navigazione principale">

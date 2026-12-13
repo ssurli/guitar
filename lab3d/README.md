@@ -5,7 +5,8 @@ verso destra e segue le note, nota corrente in giallo e prossime note scure, pal
 tasto corrente evidenziato, corda suonata che si accende in arancio, tab scorrevole in alto con bend e vibrato.
 
 - Apri `lab3d/` dallo stesso server dell'app (`python3 -m http.server`, poi http://localhost:8000/lab3d/).
-- `?ex=legato:1` apre direttamente un esercizio (categoria:indice, come in `TECH_EXERCISES`).
+- `?ex=legato:1` apre direttamente un esercizio (categoria:indice, come in `TECH_EXERCISES`). `?ex=sweep:2&key=4` apre uno sweep (forma di `SWEEP_SHAPES`, tonalità 0–11).
+- `?seq=1` mostra la sequenza registrata da un Play qualsiasi dell'app (pulsante «🎸 3D» aggiunto da `js/play3d.js`, passata in `localStorage['lab3d.seq']`).
 - Nessuna build: moduli ES nativi e una import map.
 - `&cam={"pos":[17,24,12],"look":[-4,0,0],"off":[0.13,0.04]}` prova un'altra inquadratura (valori di `CAM` in `neck3d.js`).
 
@@ -15,7 +16,7 @@ tasto corrente evidenziato, corda suonata che si accende in arancio, tab scorrev
 |---|---|
 | `index.html` | palco 9:16 e controlli |
 | `main.js` | tempo, scheduler audio, collegamento fra vista 3D e tab |
-| `neck3d.js` | scena three.js: manico elettrico generato in codice (tastiera scura con filetto, tasti jumbo, intarsi a pinna di squalo), cerchi, pallina, telecamera |
+| `neck3d.js` | scena three.js: manico elettrico generato in codice (tastiera scura con filetto, tasti jumbo, intarsi a pinna di squalo), cerchi (ombra sul tasto, indicatore sopra la corda), plettro, telecamera |
 | `tabstrip.js` | tab scorrevole (canvas 2D) |
 | `lucca-sky.js` | sfondo: tramonto su Lucca stilizzata (Mura, Duomo, Torre delle Ore, San Michele, Torre Guinigi) |
 | `exercises.js` | legge `TECH_EXERCISES` e `techTabParse` da `../index.html` |

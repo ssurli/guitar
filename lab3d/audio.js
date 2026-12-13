@@ -3,21 +3,78 @@
 // ridotta. Se il prototipo entra nell'app, si userà il motore audio dell'app.
 
 const OPEN_MIDI = [64, 59, 55, 50, 45, 40];
-let ctx = null, master = null;
+let ctx = null, master = null, input = null, amp = null;
+let tone = 'crunch';
+
+// Suoni: pulito, crunch (drive moderato) e lead (più gain, medi in avanti, eco).
+// La catena dell'ampli: gain d'ingresso → saturazione → filtri «cassa» → volume.
+export const TONES = {
+  clean:  { label: 'Pulito', pre: 1,   drive: 0,   mid: 0, hi: 9000, post: 1,    echo: 0 },
+  crunch: { label: 'Crunch', pre: 4,   drive: 3.5, mid: 3, hi: 5200, post: 0.42, echo: 0 },
+  lead:   { label: 'Lead',   pre: 11,  drive: 9,   mid: 6, hi: 4600, post: 0.3,  echo: 0.22 },
+};
+
+function driveCurve(k) {
+  const n = 2048, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1) * 2 - 1;
+    c[i] = Math.tanh(k * x) / Math.tanh(k);   // saturazione morbida, simmetrica
+  }
+  return c;
+}
 
 export function audioCtx() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain();
+    input = ctx.createGain();                  // qui entrano le note
+    master = ctx.createGain();                 // uscita dell'ampli
     master.gain.value = 0.8;
     const rev = ctx.createConvolver();
     rev.buffer = impulse(ctx, 1.6);
     const wet = ctx.createGain(); wet.gain.value = 0.18;
     master.connect(ctx.destination);
     master.connect(rev); rev.connect(wet); wet.connect(ctx.destination);
+    // ampli
+    amp = {
+      pre: ctx.createGain(),
+      shaper: ctx.createWaveShaper(),
+      hp: ctx.createBiquadFilter(),
+      mid: ctx.createBiquadFilter(),
+      lp: ctx.createBiquadFilter(),
+      post: ctx.createGain(),
+      delay: ctx.createDelay(1),
+      fb: ctx.createGain(),
+      echo: ctx.createGain(),
+    };
+    amp.shaper.oversample = '4x';
+    amp.hp.type = 'highpass'; amp.hp.frequency.value = 90;
+    amp.mid.type = 'peaking'; amp.mid.frequency.value = 850; amp.mid.Q.value = 0.9;
+    amp.lp.type = 'lowpass'; amp.lp.Q.value = 0.7;
+    amp.delay.delayTime.value = 0.32; amp.fb.gain.value = 0.3;
+    input.connect(amp.pre); amp.pre.connect(amp.shaper); amp.shaper.connect(amp.hp);
+    amp.hp.connect(amp.mid); amp.mid.connect(amp.lp); amp.lp.connect(amp.post); amp.post.connect(master);
+    amp.post.connect(amp.delay); amp.delay.connect(amp.fb); amp.fb.connect(amp.delay);
+    amp.delay.connect(amp.echo); amp.echo.connect(master);
+    applyTone();
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
+}
+
+function applyTone() {
+  if (!amp) return;
+  const t = TONES[tone] || TONES.crunch;
+  amp.pre.gain.value = t.pre;
+  amp.shaper.curve = t.drive > 0 ? driveCurve(t.drive) : null;
+  amp.mid.gain.value = t.mid;
+  amp.lp.frequency.value = t.hi;
+  amp.post.gain.value = t.post;
+  amp.echo.gain.value = t.echo;
+}
+
+export function setTone(name) {
+  if (TONES[name]) tone = name;
+  applyTone();
 }
 
 // Flusso audio da registrare insieme al canvas (per un futuro export del clip)
@@ -74,7 +131,7 @@ export function pluck(freq, when, duration = 0.8) {
   const body = c.createBiquadFilter(); body.type = 'peaking';
   body.frequency.value = Math.min(260, Math.max(90, freq * 0.9)); body.Q.value = 1.1;
   body.gain.value = freq < 250 ? 4.5 : 2;
-  src.connect(lpf); lpf.connect(body); body.connect(master);
+  src.connect(lpf); lpf.connect(body); body.connect(input);
   src.start(when); src.stop(when + ring + 0.05);
   src.onended = () => { try { body.disconnect(); } catch (e) { /* già scollegato */ } };
 }
