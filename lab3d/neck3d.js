@@ -3,7 +3,8 @@
 // (corda 0 = mi cantino sul lato lontano, così l'ordine a schermo è quello della tab),
 // y verso l'alto.
 import * as THREE from 'three';
-import { drawLuccaSky } from './lucca-sky.js';
+import { BACKGROUNDS } from './backgrounds.js';
+export { BACKGROUNDS };
 
 export const STRING_COLORS = ['#c084fc', '#22d3ee', '#4ade80', '#facc15', '#fb923c', '#f472b6'];
 const SCALE = 60;               // lunghezza della corda (unità arbitrarie)
@@ -142,12 +143,10 @@ export class Neck3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.environment = this.buildEnv();
+    this.scene.environment = this.buildEnv(BACKGROUNDS.studio.env);
     // lo sfondo è largo il doppio della vista: scorre con la telecamera (parallasse)
-    this.sky = canvasTex(1536, 1536, drawLuccaSky);
-    this.sky.repeat.set(0.5, 1);
-    this.scene.background = this.sky;
-    this.scene.fog = new THREE.Fog(0x8a4a5c, 34, 80);
+    this.scene.fog = new THREE.Fog(0x0f0c12, 34, 80);
+    this.bgName = null;
     this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 200);
     this.camX = 6; this.lookX = 10;
     this.zoom = 1;                  // <1 più vicino, >1 più lontano
@@ -163,15 +162,16 @@ export class Neck3D {
     this.buildLift();
     this.buildBall();
     this.buildHands();
+    this.setBackground('studio');
   }
 
   // riflessi per metalli e legno: una piccola «stanza» al tramonto (cielo caldo, due finestre di luce)
-  buildEnv() {
+  buildEnv(cols) {
     const env = new THREE.Scene();
     const sky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({
       side: THREE.BackSide, map: canvasTex(16, 256, (g, w, h) => {
         const gr = g.createLinearGradient(0, 0, 0, h);
-        gr.addColorStop(0, '#3a2a55'); gr.addColorStop(0.45, '#d9826a'); gr.addColorStop(0.55, '#f6c48a'); gr.addColorStop(1, '#1a1018');
+        gr.addColorStop(0, cols[0]); gr.addColorStop(0.45, cols[1]); gr.addColorStop(0.55, cols[2]); gr.addColorStop(1, cols[3]);
         g.fillStyle = gr; g.fillRect(0, 0, w, h);
       }) }));
     env.add(sky);
@@ -188,8 +188,24 @@ export class Neck3D {
     return tex;
   }
 
+  // sfondo: disegno, nebbia, riflessi e luce ambiente cambiano insieme
+  setBackground(name) {
+    const bgd = BACKGROUNDS[name] || BACKGROUNDS.studio;
+    if (this.bgName === name) return;
+    this.bgName = name;
+    if (this.sky) this.sky.dispose();
+    this.sky = canvasTex(1536, 1536, bgd.draw);
+    this.sky.repeat.set(0.5, 1);
+    this.scene.background = this.sky;
+    this.scene.fog.color.setHex(bgd.fog);
+    if (this.scene.environment) this.scene.environment.dispose();
+    this.scene.environment = this.buildEnv(bgd.env);
+    this.hemi.color.setHex(bgd.hemi[0]); this.hemi.groundColor.setHex(bgd.hemi[1]);
+  }
+
   buildLights() {
-    this.scene.add(new THREE.HemisphereLight(0xffd8b0, 0x2a1830, 0.7));
+    this.hemi = new THREE.HemisphereLight(0xffd8b0, 0x2a1830, 0.7);
+    this.scene.add(this.hemi);
     // sole: fa cadere l'ombra delle corde e dei tasti sulla tastiera; segue la telecamera
     const sun = new THREE.DirectionalLight(0xffc48a, 2.4);
     sun.position.set(20, 30, 25);
@@ -692,22 +708,27 @@ export class Neck3D {
     let zs = 0, zc = 0;
     for (let k = i; k < i + 4 && n; k++) steps[k % n].notes.forEach(nn => { zs += stringZ(nn.string, noteX(nn.fret)); zc++; });
     const zWant = zc ? 0.7 * zs / zc : 0;
-    this.lookZ = (this.lookZ || 0) + (zWant - (this.lookZ || 0)) * Math.min(1, dt * 2);
-    const spanWant = hi > lo ? Math.min(1.45, Math.max(1, (hi - lo) / 12)) : 1;
+    this.lookZ = (this.lookZ || 0) + (zWant - (this.lookZ || 0)) * Math.min(1, dt * 0.8);
+    let spanWant = hi > lo ? Math.min(1.45, Math.max(1, (hi - lo) / 12)) : 1;
     if (spanWant > 1.05) focus = 0.35 * focus + 0.65 * (lo + hi) / 2;
-    this.spanK = (this.spanK || 1) + (spanWant - (this.spanK || 1)) * Math.min(1, dt * 1.2);
+    // l'inquadratura cambia solo quando serve: finché le note restano vicine al centro
+    // la telecamera sta ferma (niente movimenti a ogni nota)
+    if (this.camTarget == null || Math.abs(focus - this.camTarget) > 3.5) this.camTarget = focus;
+    if (this.spanTarget == null || Math.abs(spanWant - this.spanTarget) > 0.12) this.spanTarget = spanWant;
+    spanWant = this.spanTarget;
+    this.spanK = (this.spanK || 1) + (spanWant - (this.spanK || 1)) * Math.min(1, dt * 0.6);
     this.time += dt;
     if (this.regia) {
-      // molla smorzata: il punto osservato accelera e frena come una gru da ripresa
-      const W = 5;
-      this.lookV += ((focus - this.lookX) * W * W - 2 * W * this.lookV) * dt;
+      // molla smorzata lenta: parte e si ferma con dolcezza, come un carrello da ripresa
+      const W = 1.8;
+      this.lookV += ((this.camTarget - this.lookX) * W * W - 2 * W * this.lookV) * dt;
       this.lookX += this.lookV * dt;
     } else {
-      this.lookX += (focus - this.lookX) * (1 - Math.pow(0.02, dt));
+      this.lookX += (this.camTarget - this.lookX) * Math.min(1, dt * 1.6);
       this.lookV = 0;
     }
     const lx = this.lookX;
-    this.sky.offset.x = 0.5 * Math.min(1, Math.max(0, (lx - 3) / 30));
+    if (this.sky) this.sky.offset.x = 0.5 * Math.min(1, Math.max(0, (lx - 3) / 30));
     // regia: la telecamera gira attorno al punto osservato secondo la zona del manico
     // (verso i tasti alti si avvicina e si porta più di lato), nei salti si allontana
     // e si inclina nel verso del movimento; da ferma «respira» appena
@@ -715,10 +736,10 @@ export class Neck3D {
     if (this.regia) {
       const zone = Math.min(1, Math.max(0, (lx - 4) / 30));     // 0 = prime posizioni, 1 = tasti alti
       const v = Math.max(-1, Math.min(1, this.lookV / 18));      // velocità dello spostamento
-      orbit = -0.04 - 0.04 * zone - 0.16 * v + 0.025 * Math.sin(this.time * 0.37);
-      dist = 1.04 - 0.05 * zone + 0.22 * Math.abs(v) + 0.015 * Math.sin(this.time * 0.53);
-      lift = 0.08 * Math.abs(v);
-      roll = 0.035 * v;
+      orbit = -0.04 - 0.04 * zone - 0.06 * v + 0.012 * Math.sin(this.time * 0.21);
+      dist = 1.04 - 0.05 * zone + 0.07 * Math.abs(v) + 0.008 * Math.sin(this.time * 0.29);
+      lift = 0.03 * Math.abs(v);
+      roll = 0.01 * v;
     }
     const z = this.zoom * dist * this.spanK;
     const look = new THREE.Vector3(lx + CAM.look[0], CAM.look[1], CAM.look[2] + this.lookZ);

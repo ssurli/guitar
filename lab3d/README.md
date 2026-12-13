@@ -35,4 +35,5 @@ lascia il posto al motore audio dell'app.
 - Note da campioni di chitarra elettrica pulita in `samples/guitar-electric/` (16 file MP3, ~1,7 MB): pacchetto npm `tonejs-instrument-guitar-electric-mp3` 1.1.1, licenza MIT dichiarata, dal progetto tonejs-instruments. Se i campioni non si caricano si usa la sintesi Karplus-Strong.
 - Ampli simulato in `audio.js` (Pulito / Crunch / Lead): taglio bassi e spinta sui medi prima della saturazione, due stadi valvolari asimmetrici, tone stack, cassa 4x12 simulata, raddoppio stereo ed eco sul Lead.
 - Una voce per corda: una nota nuova sulla stessa corda ferma la precedente. I bend sono una sola nota che sale.
+- Sfondi in `backgrounds.js`: Studio scuro (predefinito), Palco, Tramonto, Lucca.
 - A ogni rilascio aumentare il numero `?v=` nell'import map di `index.html`.

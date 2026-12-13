@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <!-- ?v=: a ogni rilascio cambia il numero, così il browser non mescola file vecchi e nuovi -->
-<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=56", "./neck3d.js": "./neck3d.js?v=56", "./exercises.js": "./exercises.js?v=56", "./audio.js": "./audio.js?v=56", "./tabstrip.js": "./tabstrip.js?v=56", "./lucca-sky.js": "./lucca-sky.js?v=56" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=57", "./neck3d.js": "./neck3d.js?v=57", "./exercises.js": "./exercises.js?v=57", "./audio.js": "./audio.js?v=57", "./tabstrip.js": "./tabstrip.js?v=57", "./lucca-sky.js": "./lucca-sky.js?v=57", "./backgrounds.js": "./backgrounds.js?v=57" } }</script>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -74,9 +74,10 @@
     <label><input id="loop" type="checkbox" checked> Loop</label>
     <label>Suono <select id="tone" aria-label="Suono"></select></label>
     <label>Vista <select id="view" aria-label="Vista"></select></label>
+    <label>Sfondo <select id="bg" aria-label="Sfondo"></select></label>
     <label title="La telecamera segue le note come una ripresa: gira e si allontana nei cambi di posizione"><input id="regia" type="checkbox" checked> Regia</label>
   </div>
   <p class="meta"><b id="ex-title"></b><br>Prototipo: una vista 3D degli esercizi di Tecnica. Usa gli stessi esercizi dell'app. <a href="../">Torna all'app</a></p>
-  <script type="module" src="main.js?v=56"></script>
+  <script type="module" src="main.js?v=57"></script>
 </body>
 </html>

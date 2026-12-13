@@ -43,8 +43,9 @@ export const samplesReady = () => samples.length > 0;
 //   ~2,4 kHz, taglio ripido sopra ~5 kHz) → volume → raddoppio stereo (Lead) → eco, riverbero.
 export const TONES = {
   clean:  { label: 'Pulito', tight: 60,  push: 0, pre: 1.2, k1: 1.1, k2: 0, g2: 1,   bass: 2,   mid: -1.5, treble: 2.5, cabLp: 7200, post: 0.85, echo: 0,    rev: 0.24, wide: 0 },
-  crunch: { label: 'Crunch', tight: 110, push: 4, pre: 5,   k1: 3,   k2: 0, g2: 1,   bass: 1,   mid: 2,    treble: 1,   cabLp: 5400, post: 0.42, echo: 0,    rev: 0.16, wide: 0 },
-  lead:   { label: 'Lead',   tight: 150, push: 6, pre: 9,   k1: 4,   k2: 2.6, g2: 3, bass: 0,   mid: 3,    treble: 0,   cabLp: 4800, post: 0.2,  echo: 0.24, rev: 0.2,  wide: 1 },
+  // gain dimezzato dopo la prima prova (troppo distorto): Crunch = ampli appena spinto, Lead = assolo ma con dinamica
+  crunch: { label: 'Crunch', tight: 100, push: 2.5, pre: 2.2, k1: 1.9, k2: 0, g2: 1,    bass: 1.5, mid: 1.5,  treble: 1.5, cabLp: 5800, post: 0.48, echo: 0,    rev: 0.18, wide: 0 },
+  lead:   { label: 'Lead',   tight: 130, push: 4,   pre: 3.8, k1: 2.6, k2: 1.4, g2: 1.4, bass: 0.5, mid: 2.5,  treble: 0.5, cabLp: 5200, post: 0.25, echo: 0.22, rev: 0.2,  wide: 1 },
 };
 
 // saturazione asimmetrica: la semionda positiva satura prima, come una valvola
