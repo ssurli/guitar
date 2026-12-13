@@ -1,0 +1,27 @@
+# Manico 3D (prototipo)
+
+Vista verticale (9:16) degli esercizi di **Tecnica**: manico in prospettiva che segue le note,
+cerchi con il numero del tasto, pallina che salta da una nota all'altra, tab scorrevole in basso.
+
+- Apri `lab3d/` dallo stesso server dell'app (`python3 -m http.server`, poi http://localhost:8000/lab3d/).
+- `?ex=legato:1` apre direttamente un esercizio (categoria:indice, come in `TECH_EXERCISES`).
+- Nessuna build: moduli ES nativi e una import map.
+
+## File
+
+| File | Cosa fa |
+|---|---|
+| `index.html` | palco 9:16 e controlli |
+| `main.js` | tempo, scheduler audio, collegamento fra vista 3D e tab |
+| `neck3d.js` | scena three.js: manico generato in codice, cerchi, pallina, telecamera |
+| `tabstrip.js` | tab scorrevole (canvas 2D) |
+| `exercises.js` | legge `TECH_EXERCISES` e `techTabParse` da `../index.html` |
+| `audio.js` | versione ridotta della corda Karplus-Strong dell'app |
+| `vendor/three.min.js` | three.js r187 (MIT), unico file minificato con esbuild da `build/three.module.js` |
+
+## Ponti provvisori
+
+`exercises.js` estrae due blocchi di sorgente da `index.html`: se si rinominano
+`const TECH_EXERCISES = {` o `function techTabParse(tab) {`, il prototipo smette di caricare gli esercizi.
+Se il prototipo entra nell'app, quei due blocchi vanno spostati in un modulo in `js/` e `audio.js`
+lascia il posto al motore audio dell'app.
