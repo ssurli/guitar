@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Manico 3D · prototipo · Guitar Improv Lab</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js" } }</script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0d0a10; color: #f4ede4; font-family: Inter, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; min-height: 100dvh; }
+  /* palco verticale 9:16, come un video per i social */
+  #stage { position: relative; height: min(78dvh, calc((100vw - 24px) * 16 / 9)); aspect-ratio: 9 / 16; border-radius: 18px; overflow: hidden; background: #2a1b3d; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .brand { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; }
+  .brand img { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
+  .brand small { font-weight: 400; opacity: .8; font-size: 11px; }
+  .nextbox { position: absolute; top: 42px; left: 14px; font-family: 'Space Mono', monospace; text-shadow: 0 1px 4px rgba(0,0,0,.7); pointer-events: none; }
+  .nextbox span { font-size: 10px; letter-spacing: .12em; opacity: .75; margin-right: 8px; }
+  .nextbox b { font-size: 20px; }
+  #tab { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 19%; display: block; }
+  #nogl { position: absolute; inset: 30% 10% auto; text-align: center; font-family: 'Space Mono', monospace; font-size: 12px; opacity: .8; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; max-width: 720px; }
+  .controls select, .controls button { font: inherit; font-size: 14px; background: #1d1720; color: inherit; border: 1px solid #3a3040; border-radius: 10px; padding: 8px 12px; }
+  .controls select { max-width: 72vw; }
+  .controls button#play { background: #f59e0b; color: #111; border-color: #f59e0b; font-weight: 700; min-width: 92px; }
+  .controls label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .meta { text-align: center; font-size: 12px; opacity: .7; max-width: 560px; }
+  .meta a { color: #fbbf24; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl" aria-label="Manico 3D che segue l'esercizio"></canvas>
+    <div id="nogl" hidden>MANICO 3D NON DISPONIBILE<br>Questo browser non apre un contesto WebGL. La tab e il suono funzionano lo stesso.</div>
+    <div class="brand"><span><img src="../favicon.svg" alt="">Guitar Improv Lab</span><small id="ex-cat"></small></div>
+    <div class="nextbox"><span>PROSSIMA</span><b id="next">–</b></div>
+    <canvas id="tab" aria-label="Tablatura scorrevole"></canvas>
+  </div>
+  <div class="controls">
+    <select id="ex" aria-label="Esercizio"></select>
+    <button id="play">▶ Play</button>
+    <label>Tempo <input id="bpm" type="range" min="40" max="160" step="1" value="90"> <span id="bpm-val">90 BPM</span></label>
+    <label><input id="loop" type="checkbox" checked> Loop</label>
+  </div>
+  <p class="meta"><b id="ex-title"></b><br>Prototipo: una vista 3D degli esercizi di Tecnica. Usa gli stessi esercizi dell'app. <a href="../">Torna all'app</a></p>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
