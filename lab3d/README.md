@@ -1,11 +1,13 @@
 # Manico 3D (prototipo)
 
-Vista verticale (9:16) degli esercizi di **Tecnica**: manico in prospettiva che segue le note,
-cerchi con il numero del tasto, pallina che salta da una nota all'altra, tab scorrevole in basso.
+Vista verticale (9:16) degli esercizi di **Tecnica**: manico in prospettiva che scende da sinistra
+verso destra e segue le note, nota corrente in giallo e prossime note scure, pallina con scia bianca,
+tasto corrente evidenziato, corda suonata che si accende in arancio, tab scorrevole in alto con bend e vibrato.
 
 - Apri `lab3d/` dallo stesso server dell'app (`python3 -m http.server`, poi http://localhost:8000/lab3d/).
 - `?ex=legato:1` apre direttamente un esercizio (categoria:indice, come in `TECH_EXERCISES`).
 - Nessuna build: moduli ES nativi e una import map.
+- `&cam={"pos":[12,17,9],"look":[-7,0,0],"off":[0.24,-0.04]}` prova un'altra inquadratura (valori di `CAM` in `neck3d.js`).
 
 ## File
 

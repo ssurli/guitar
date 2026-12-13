@@ -32,7 +32,7 @@ export function drawLuccaSky(g, w, h) {
     g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill();
   }
 
-  const base = h * 0.8;             // linea di terra della città (sopra la tab)
+  const base = h * 0.9;             // linea di terra della città
   const U = w / 140;                // unità: il canvas è largo il doppio della vista (140 unità)
 
   // Apuane lontane
