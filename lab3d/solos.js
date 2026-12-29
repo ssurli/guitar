@@ -52,4 +52,24 @@ export const SOLOS = [
       'e21p:4 e17:4 B15b17:4 e17~:4',
     ].join(' | '),
   },
+  {
+    // ORIGINALE, scritto per il quadro: solo le cinque note della pentatonica di La minore
+    // (La Do Re Mi Sol) più una «blue note» di passaggio (Mib, battuta 7). Anche le fondamentali
+    // della base sono quelle cinque note: ogni accordo ha il suo pigmento della tavolozza di Zorn.
+    id: 'solo:penta',
+    title: 'Cinque note, quattro colori · La minore pentatonica (originale)',
+    bpmMid: 84,
+    subdiv: 2,
+    backing: ['Am', 'C', 'G', 'D', 'Am', 'C', 'Em', 'Am'],
+    tab: [
+      'G7b9:6 B5:2 G7p G5 D7~:6',
+      'D5h D7 G5:2 G7b9:4 B5:2 B8~:6',
+      'B8b10:4 B8:2 B5:2 G7:2 G5h G7 B5~:4',
+      'G7:3 G5 D7:2 D5h D7 G5:2 G7~:6',
+      'e5:2 e8p e5 B8b10:6 e5:2 B8p B5 G7:2',
+      'e8h e10:3 e8:2 B10:2 B8:2 e8~:6',
+      'B15h B16h B17:2 e15:2 e17~:4 e15p e12 B15:2 B13:2',
+      'B15b17:5 e15 e17~:10',
+    ].join(' | '),
+  },
 ];

@@ -25,8 +25,19 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   assert.strictEqual(ev.filter(e => e.tech === 'tapping').length, 4);
   const ch = P.eventsFromSteps([{ notes: [{ string: 0, fret: 5 }, { string: 1, fret: 5 }] }]);
   assert.strictEqual(ch[0].tech, 'double_stop'); assert.strictEqual(ch[0].notes.length, 2);
-  assert.deepStrictEqual(P.layoutFor(128), { rows: 2, cols: 64 });
-  assert.deepStrictEqual(P.layoutFor(20), { rows: 1, cols: 20 });
+  // composizione: ogni passo cade dentro la tela, per brani corti e lunghi
+  for (const n of [6, 20, 128, 700]) for (let i = 0; i < n; i++) for (const h of [-0.5, 0.5]) {
+    const [x, y] = P.placeAt(i, n, h);
+    assert.ok(x > 40 && x < 1160 && y >= 60 && y <= 740, n + ':' + i);
+  }
+  assert.ok(P.touchSize(6, 0) > P.touchSize(2, 0) && P.touchSize(2, 0) > P.touchSize(1, 1));
+  // assolo pentatonico: 8 battute esatte, una sola nota fuori scala, fondamentali tutte in scala
+  const pe = S.SOLOS.find(x => x.id === 'solo:penta');
+  pe.tab.split('|').forEach((b, i) => assert.strictEqual(S.parseSolo(b).length, 16, 'battuta ' + (i + 1)));
+  const pev = P.eventsFromSteps(E.markHow(S.parseSolo(pe.tab), { cat: 'solo' }));
+  assert.strictEqual(pev.filter(e => !P.inPentatonic(e.notes[0].midi - 9)).length, 1);
+  pev.filter(e => e.notes[0].to).forEach(e => assert.ok(P.inPentatonic(e.notes[0].to - 9)));
+  pe.backing.forEach(c => assert.ok(P.inPentatonic(P.tonicOf({ backing: [c] }) - 9)));
   fs.rmSync(dir, { recursive: true });
   console.log('paint: ok');
 })().catch(e => { console.error(e); process.exit(1); });

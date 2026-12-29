@@ -156,7 +156,7 @@ function setupImport() {
 function setupPainter(on) {
   const box = $('quadro'), ton = $('tonic');
   KEYS.forEach((k, i) => { const o = document.createElement('option'); o.value = i; o.textContent = k; ton.appendChild(o); });
-  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value); });
+  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value, state.ex.backing); });
   const apply = async () => {
     stop();
     if (!box.checked) {
@@ -167,7 +167,7 @@ function setupPainter(on) {
     try { await p.load(); } catch (e) { console.error(e); box.checked = false; $('rec-msg').textContent = 'Il quadro non si carica: ricarica la pagina.'; return; }
     if (!box.checked) return;          // se intanto è partito il Play, il quadro recupera le note già suonate
     painter = p; document.body.classList.add('paint');
-    p.setPiece(state.steps, +ton.value);
+    p.setPiece(state.steps, +ton.value, state.ex.backing);
     onResize();
   };
   box.addEventListener('change', apply);
@@ -186,7 +186,7 @@ function choose(i) {
   LEAD_IN = state.ex.backing ? 16 : 2;
   TAIL = state.ex.backing ? 20 : 3;
   $('tonic').value = tonicOf(state.ex);
-  if (painter) painter.setPiece(state.steps, +$('tonic').value);
+  if (painter) painter.setPiece(state.steps, +$('tonic').value, state.ex.backing);
   $('ex-title').textContent = state.ex.title;
   $('ex-cat').textContent = state.ex.catName;
   $('bpm').value = state.ex.bpmMid || 90;
@@ -352,7 +352,7 @@ function composeClip(pos) {
     g.textAlign = 'right'; g.fillStyle = '#fbbf24'; g.font = '700 30px "Space Mono", monospace';
     g.fillText('ssurli.github.io/guitar', W - 40, top);
     g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '400 28px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85;
-    g.fillText('Ogni nota un colore, ogni tecnica una pennellata', W / 2, H - 42);
+    g.fillText(state.ex.id === 'solo:penta' ? 'Pentatonica e tavolozza di Zorn: cinque note, quattro colori' : 'Ogni nota un colore, ogni tecnica una pennellata', W / 2, H - 42);
     g.globalAlpha = 1; g.shadowBlur = 0;
     return;
   }

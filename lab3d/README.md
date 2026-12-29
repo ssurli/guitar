@@ -76,6 +76,8 @@ lascia il posto al motore audio dell'app.
 - `paint.js` trasforma i passi dell'esercizio in pennellate. Usa la stessa posizione di manico, tab e audio, quindi non c'è un secondo orologio.
 - Il colore dipende dal grado: la tonica è sempre ocra. Si ricava dal primo accordo della base, altrimenti è La; si cambia dal menu «Tonica = ocra».
 - Cerchio sul manico, nota corrente nella tab, etichetta sul pennello e legenda hanno la tinta della pennellata.
-- I brani lunghi vanno su due righe, come un pentagramma.
-- `vendor/guitarzorn/` contiene `riff-paint-oil.js` e `codifica.js` copiati senza modifiche da ssurli/guitarzorn (`web-oil/`, commit 50ec7ff). Restano sotto **EUPL-1.2** (vedi `LICENSE` nella cartella), non sotto la MIT del resto del repository. La copia evita che una modifica in Guitarzorn cambi questa pagina.
+- Composizione: fondo grigio caldo fatto con i quattro pigmenti; a ogni battuta una campitura larga nel colore della fondamentale dell'accordo; note tenute larghe e passaggi veloci piccoli. Il brano si divide in quattro frasi, ognuna su un arco (`ARCS`); l'altezza sposta la nota sopra o sotto l'arco.
+- Note fuori dalla pentatonica: i due pigmenti vicini accostati in due tocchi sottili, senza mescolarli.
+- Assolo `solo:penta` (originale, La minore pentatonica): anche le fondamentali della base sono le cinque note della scala.
+- `vendor/guitarzorn/` contiene `riff-paint-oil.js` (con una modifica, segnata in testa al file: il colore del fondo si può scegliere) e `codifica.js` (senza modifiche), copiati da ssurli/guitarzorn (`web-oil/`, commit 50ec7ff). Restano sotto **EUPL-1.2** (vedi `LICENSE` nella cartella), non sotto la MIT del resto del repository. La copia evita che una modifica in Guitarzorn cambi questa pagina.
 - Test della parte pura: `node test/paint.test.js`.

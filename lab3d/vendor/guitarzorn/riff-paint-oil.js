@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Copyright (c) 2026 Stefano Surlinelli — https://github.com/ssurli/guitarzorn
+/* MODIFICATO in ssurli/guitar il 2026-12-29 rispetto a ssurli/guitarzorn 50ec7ff:
+   create() accetta opts.ground = { base, mix(r, tone) }, il colore del fondo. Senza opts è identico. */
 /* Guitarzorn — riff → painting, browser oil engine (called "Riff Painting v7" while it was being
    developed; unrelated to zorn_riff_v7.py)
    Pigment-space wet-on-wet oil engine.
@@ -51,7 +53,8 @@ function mulberry(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; le
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-function create(canvas, seed) {
+function create(canvas, seed, opts) {
+  const GR = (opts && opts.ground) || null, BASE = GR ? GR.base : [0.80, 0.02, 0, 0.18];
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(W, H);
@@ -79,7 +82,7 @@ function create(canvas, seed) {
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
     const weave = 0.5 + 0.12 * Math.sin(x * 2.1) * Math.sin(y * 2.1);
     tooth[i] = clamp(0.4 * weave + 0.6 * nFine(x, y) + 0.3 * (rnd() - 0.5), 0, 1);
-    P[i * 4] = 0.80; P[i * 4 + 1] = 0.02; P[i * 4 + 2] = 0; P[i * 4 + 3] = 0.18;
+    P[i * 4] = BASE[0]; P[i * 4 + 1] = BASE[1]; P[i * 4 + 2] = BASE[2]; P[i * 4 + 3] = BASE[3];
   }
 
   // ---- path helpers -------------------------------------------------------
@@ -262,7 +265,7 @@ function create(canvas, seed) {
     const L = Math.hypot(st.x - st.x0, st.y - st.y0), a = Math.atan2(st.y - st.y0, st.x - st.x0) + R(-0.2, 0.2), bw = st.w;
     const len = L * 1.15 + bw * 2, sx = st.x0 - Math.cos(a) * bw * 0.9, sy = st.y0 - Math.sin(a) * bw * 0.9, pts = [];
     for (let j = 0; j <= 3; j++) { const t = j / 3; pts.push([sx + Math.cos(a) * len * t + R(-3, 3), sy + Math.sin(a) * len * t + R(-3, 3)]); }
-    return makeStroke(pts, { w: bw * R(1.5, 2.1), pig: pig(0.9, 0.02, 0, 0.08), load: 0, capacity: 100, pickup: 0.22, opacity: 0, smear: R(0.10, 0.2), flat: 1, soft: 0.9, ramp: 0.3, taper: 0.9, dry: 1 });
+    return makeStroke(pts, { w: bw * R(1.5, 2.1), pig: GR ? BASE : pig(0.9, 0.02, 0, 0.08), load: 0, capacity: 100, pickup: 0.22, opacity: 0, smear: R(0.10, 0.2), flat: 1, soft: 0.9, ramp: 0.3, taper: 0.9, dry: 1 });
   }
 
   // ---- light the relief, turn pigment into colour -------------------------
@@ -310,11 +313,12 @@ function create(canvas, seed) {
         for (let j = 0; j <= 3; j++) { const t = j / 3 - 0.5, a = ang + bend * t; pts.push([x + Math.cos(a) * len * t, y + Math.sin(a) * len * t + Math.sin(t * 3 + s) * 6]); }
         const tone = nBig(x, y) * 0.65 + nMid(x, y) * 0.35, r = rnd();
         let p;
-        if (r < 0.50) p = pig(0.93, 0.012, 0.0, 0.06 + 0.12 * tone);
+        if (GR) p = GR.mix(r, tone);
+        else if (r < 0.50) p = pig(0.93, 0.012, 0.0, 0.06 + 0.12 * tone);
         else if (r < 0.74) p = pig(0.70, 0.006, 0, 0.30 + 0.22 * tone);          // paler, more white
         else if (r < 0.92) p = pig(0.92, 0.05 + 0.04 * tone, 0, 0.03);     // warmer, a touch of vermilion
         else p = pig(0.95, 0.035, 0.002, 0.02);            // deeper, a touch of black
-        list.push(makeStroke(pts, Object.assign({ w: R(wMin, wMax), pig: p, pig2: pig(0.7, 0.02, 0, 0.3), mix2: 0.25, capacity: len * R(0.9, 1.8) }, opts)));
+        list.push(makeStroke(pts, Object.assign({ w: R(wMin, wMax), pig: p, pig2: GR ? BASE : pig(0.7, 0.02, 0, 0.3), mix2: 0.25, capacity: len * R(0.9, 1.8) }, opts)));
       }
     };
     lay(150, 90, 150, 320, 620, { load: 1.2, pickup: 0.02, opacity: 0.8, thick: 0.80, dry: 0.5, taper: 0.5, soft: 0.8, ramp: 0.4 });   // block in
@@ -378,7 +382,7 @@ function create(canvas, seed) {
     }
     // a clean dry brush dragged through the wet mark: edges dissolve into the ground and leave a tail
     const smudge = (ang, L, wk) => { const pts = []; for (let j = 0; j <= 3; j++) { const t = j / 3; pts.push([x - Math.cos(ang) * L * 0.35 + Math.cos(ang) * L * t + R(-3, 3), y - Math.sin(ang) * L * 0.35 + Math.sin(ang) * L * t + R(-3, 3)]); }
-      out.push(makeStroke(pts, { w: bw * wk, pig: pig(0.9, 0.02, 0, 0.08), load: 0, capacity: 100, pickup: 0.22, opacity: 0, smear: R(0.10, 0.2), flat: 1, soft: 0.9, ramp: 0.3, taper: 0.9, dry: 1 })); };
+      out.push(makeStroke(pts, { w: bw * wk, pig: GR ? BASE : pig(0.9, 0.02, 0, 0.08), load: 0, capacity: 100, pickup: 0.22, opacity: 0, smear: R(0.10, 0.2), flat: 1, soft: 0.9, ramp: 0.3, taper: 0.9, dry: 1 })); };
     const sa = n.technique === 'slide' ? -1.15 : n.technique === 'dive' ? 0.75 : n.technique === 'vibrato' ? R(-0.2, 0.2) : R(-0.5, 0.5);
     smudge(sa, clamp(len, 50, 200) + bw * 2, R(1.5, 2.2));
     if (rnd() < 0.6) smudge(sa + R(-0.5, 0.5) + (rnd() < 0.4 ? Math.PI : 0), bw * R(3, 5), R(1.2, 1.8));
