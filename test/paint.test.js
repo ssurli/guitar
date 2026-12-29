@@ -43,11 +43,17 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   // una plettrata = una pennellata: le note legate restano nello stesso gesto
   const kS = shv.findIndex(e => e.tech === 'slide') - 1, gS = P.gestureOf(shv, kS, 0.13);
   assert.ok(kS >= 0 && gS.ev.length >= 2 && gS.ev.slice(1).every(e => e.joined));
-  assert.strictEqual(P.gestureOf(shv, shv.findIndex((e, i) => !e.joined && shv[i + 1] && !shv[i + 1].joined), 0.13), null);
+  assert.strictEqual(P.gestureOf(shv, shv.findIndex((e, i) => !e.joined && e.tech !== 'bend' && shv[i + 1] && !shv[i + 1].joined), 0.13), null);
   const nS = gS.ev[1];
   assert.strictEqual(gS.at(gS.start).midi, gS.ev[0].notes[0].midi);
   assert.ok(Math.abs(gS.at(nS.i - 1e-6).midi - nS.notes[0].midi) < 0.01);      // arriva in tempo
   const mid = gS.at(nS.i - P.slideSteps(gS.ev[0].len, 0.13) / 2); assert.ok(mid.mix > 0.3 && mid.mix < 0.7);
+  // bend: altezza e colore salgono con la corda, poi restano sulla nota d'arrivo
+  const kB = shv.findIndex((e, i) => e.tech === 'bend' && !(shv[i + 1] || {}).joined), nB = shv[kB].notes[0], gB = P.gestureOf(shv, kB, 0.13);
+  const b0 = gB.at(gB.start), b1 = gB.at(gB.start + 0.8), b2 = gB.at(gB.end - 0.1);
+  assert.ok(b0.midi === nB.midi && b0.mix === 0 && b0.from === nB.midi && b0.to === nB.to);
+  assert.ok(b1.mix > 0.3 && b1.mix < 0.7 && b1.midi > nB.midi && b1.midi < nB.to);
+  assert.ok(b2.midi === nB.to && b2.from === nB.to);
   // la pennellata avanza sempre, non torna indietro e si compie con la nota
   for (const rise of [0, 0.27, 0.8]) {
     let prev = 0;

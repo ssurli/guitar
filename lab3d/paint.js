@@ -75,28 +75,33 @@ export const slideSteps = (len, step) => Math.min(len * 0.5, 0.13 / step);
 
 // Una plettrata = una pennellata. Le note legate (slide, hammer-on, pull-off) non hanno un tocco
 // proprio: il pennello resta sulla tela, passa all'altezza della nota nuova e cambia colore.
-// Restituisce la guida: at(pos) → altezza in semitoni e colore (da a verso b, quota mix).
+// Anche il bend è un gesto così: la nota plettrata è una, l'altezza e il colore salgono con la corda.
+// Restituisce la guida: at(pos) → altezza in semitoni e colore (da from verso to, quota mix).
 export function gestureOf(events, k, step) {
   const ev = [events[k]];
   while (events[k + ev.length] && events[k + ev.length].joined) ev.push(events[k + ev.length]);
-  if (ev.length < 2) return null;
+  if (ev.length < 2 && ev[0].tech !== 'bend') return null;
   const last = ev[ev.length - 1], smooth = t => t * t * (3 - 2 * t);
   return {
     ev, start: ev[0].i, end: last.i + last.len, last,
     at(pos) {
       let j = 0; while (j < ev.length - 1 && pos >= ev[j + 1].i) j++;
       const e = ev[j], n = e.notes[0], nx = ev[j + 1], top = n.to != null ? n.to : n.midi;
-      let midi = n.midi;
-      if (n.to != null) midi += (n.to - n.midi) * smooth(Math.min(1, (pos - e.i) / Math.min(e.len * 0.8, e.len > 1 ? 1.6 : 0.45)));
-      if (!nx) return { j, midi, mix: 0 };
+      let midi = n.midi, still = { j, midi, from: top, to: top, mix: 0 };
+      if (n.to != null) {                        // stessi tempi della corda che sale nel suono
+        const r = smooth(Math.min(1, Math.max(0, pos - e.i) / Math.min(e.len * 0.8, e.len > 1 ? 1.6 : 0.45)));
+        midi += (n.to - n.midi) * r;
+        still = r < 1 ? { j, midi, from: n.midi, to: n.to, mix: r } : { ...still, midi };
+      }
+      if (!nx) return still;
       const slide = nx.link !== 'h' && nx.link !== 'p';
       const g = slideSteps(e.len, step);
       // il pennello prende la diagonale con più calma del dito, ma arriva con lui sulla nota
       const d = Math.min(e.len * 0.9, 2.2), t = (pos - (nx.i - d)) / d, u = (pos - (nx.i - g)) / g;
-      if (t <= 0) return { j, midi, mix: 0 };
+      if (t <= 0) return still;
       const s = smooth(Math.min(1, t));
       // nello slide il colore sfuma lungo il tragitto; nel legato cambia netto, all'attacco
-      return { j, midi: midi + (nx.notes[0].midi - top) * s, mix: slide ? smooth(Math.min(1, Math.max(0, u))) : 0 };
+      return { j, midi: midi + (nx.notes[0].midi - top) * s, from: top, to: nx.notes[0].midi, mix: slide ? smooth(Math.min(1, Math.max(0, u))) : 0 };
     },
   };
 }
@@ -194,8 +199,8 @@ export class Painter {
     const G = gestureOf(this.events, k, step);
     if (!G) return false;
     const first = this.events[k], [x0, y0] = this.xy(first.i, first.notes[0].midi);
-    const size = Math.max(...G.ev.map(e => e.len)) * 16 / this.bar >= 4 ? 1.1 : 0.85;
-    const st = this.eng.noteOn('g' + k, { pig: this.paintsOf(first)[0], velocity: 1.2, x: x0 - 12, y: y0, ang: 0, wMul: size, thickMul: 1.25,
+    const held = Math.max(...G.ev.map(e => e.len)) * 16 / this.bar >= 4, size = first.tech === 'bend' ? (held ? 1.5 : 1.1) : held ? 1.1 : 0.85;
+    const st = this.eng.noteOn('g' + k, { pig: this.paintsOf(first.notes[0].midi)[0], velocity: 1.2, x: x0 - 12, y: y0, ang: 0, wMul: size, thickMul: 1.25,
       capacityMul: 3, dry: 1.3, pickup: 0.03, opacity: this.C.opacitaPer(1.2), rampPx: 9, maxLen: 1e6 });
     st.speed = 0;
     this.gest.push({ G, st, x0, lift: Math.min(42, Math.max(9, G.last.len * this.layout.px * 0.35)), at: G.start, face: 0 });
@@ -204,8 +209,8 @@ export class Painter {
   }
 
   // pigmenti di una nota: uno, o i due vicini se è fuori dalla pentatonica
-  paintsOf(ev) {
-    const m = ev.notes[0].midi, inside = v => inPentatonic(v - this.tonic + 120);
+  paintsOf(m) {
+    const inside = v => inPentatonic(v - this.tonic + 120);
     if (inside(m)) return [this.pigment(m)];
     let a = m, b = m; while (!inside(a)) a--; while (!inside(b)) b++;
     return [this.pigment(a), this.pigment(b)];
@@ -217,13 +222,13 @@ export class Painter {
     this.gest = this.gest.filter(g => {
       const { G, st } = g, to = Math.min(pos, G.end), n = Math.max(1, Math.ceil((to - g.at) * px / 2.5)), endX = g.x0 + (G.end - G.start) * px;
       for (let q = 1; q <= n && !st.done; q++) {
-        const p = g.at + (to - g.at) * q / n, s = G.at(p), e = G.ev[s.j], nx = G.ev[s.j + 1];
+        const p = g.at + (to - g.at) * q / n, s = G.at(p), e = G.ev[s.j];
         let y = this.xy(0, s.midi)[1];
         const x = Math.min(endX, g.x0 + (p - G.start) * px);
         if (e.tech === 'vibrato') y += 6 * Math.sin((p - e.i) * px * 2 * Math.PI / 58) * Math.min(1, (p - e.i));
         const dx = x - st.x, dy = y - st.y, d = Math.hypot(dx, dy);
-        const own = this.paintsOf(e);
-        if (s.mix > 0) st.dip(this.C.mix(own[0], this.paintsOf(nx)[0], s.mix), 0.5);
+        const own = this.paintsOf(s.from);
+        if (s.mix > 0) st.dip(this.C.mix(own[0], this.paintsOf(s.to)[0], s.mix), 0.5);
         else st.dip(own[0], 0.7, own[1]);
         if (endX - x <= g.lift) st.release(g.lift);
         if (d >= 1.25 && dx > -1) { 
