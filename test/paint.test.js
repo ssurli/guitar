@@ -31,6 +31,13 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
     assert.ok(x > 40 && x < 1160 && y >= 60 && y <= 740, n + ':' + i);
   }
   assert.ok(P.touchSize(6, 0) > P.touchSize(2, 0) && P.touchSize(2, 0) > P.touchSize(1, 1));
+  // la pennellata avanza sempre, non torna indietro e si compie con la nota
+  for (const rise of [0, 0.27, 0.8]) {
+    let prev = 0;
+    for (let t = 0; t <= 1.0001; t += 0.01) { const v = P.progress(t, rise); assert.ok(v >= prev && v <= 1); prev = v; }
+    assert.strictEqual(P.progress(1, rise), 1);
+  }
+  assert.ok(P.progress(0.27, 0.27) >= 0.79);          // bend: curva compiuta quando la corda è salita
   // assolo pentatonico: 8 battute esatte, una sola nota fuori scala, fondamentali tutte in scala
   const pe = S.SOLOS.find(x => x.id === 'solo:penta');
   pe.tab.split('|').forEach((b, i) => assert.strictEqual(S.parseSolo(b).length, 16, 'battuta ' + (i + 1)));
