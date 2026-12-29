@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Stefano Surlinelli — https://github.com/ssurli/guitarzorn
 /* MODIFICATO in ssurli/guitar il 2026-12-29 rispetto a ssurli/guitarzorn 50ec7ff:
    create() accetta opts.ground = { base, mix(r, tone) }, il colore del fondo, e opts.width, la
-   larghezza della tela. Senza opts è identico. */
+   larghezza della tela; una pennellata viva si può guidare (steer), ricaricare di un altro colore
+   senza alzarla (dip) e alzare in un tratto scelto (release(len)). Senza questi è identico. */
 /* Guitarzorn — riff → painting, browser oil engine (called "Riff Painting v7" while it was being
    developed; unrelated to zorn_riff_v7.py)
    Pigment-space wet-on-wet oil engine.
@@ -208,26 +209,37 @@ function create(canvas, seed, opts) {
       delayD[b] = rampPx * 1.3 * u * u * R(0.7, 1.2) + R(0, rampPx * 0.25);   // the brush lands rounded…
       liftAt[b] = 1 - 1.05 * u * u * R(0.7, 1.2) - R(0, 0.12);               // …and lifts rounded
     }
+    const load0 = load.slice();
     const capacity = o.capacity || 380, pickup = o.pickup == null ? 0.04 : o.pickup, opacity = o.opacity == null ? 0.75 : o.opacity;
     const thick = o.thick == null ? 1 : o.thick, dry0 = o.dry == null ? 1.5 : o.dry, smearK = 0.05;
     const minLen = o.minLen == null ? w * 0.9 : o.minLen, maxLen = o.maxLen || 560, curve = o.curve || 0;
     const wav = o.wav || 0, wavK = 2 * Math.PI / (o.wavLen || 90);          // vibrato: the wrist trembles
-    let x = o.x, y = o.y, ang = o.ang, dist = 0, s = 0, releasing = false, wantRelease = false, rel = 0, relLen = 1, done = false, carry = 0;
+    let x = o.x, y = o.y, ang = o.ang, dist = 0, s = 0, releasing = false, wantRelease = false, wantLen = 0, face = null, rel = 0, relLen = 1, done = false, carry = 0;
     const x0 = x, y0 = y;
     return {
       w, x0, y0, speed: o.speed || 260,
       get x() { return x; }, get y() { return y; }, get length() { return dist; }, get done() { return done; },
-      release() { wantRelease = true; },
+      release(len) { wantRelease = true; if (len) wantLen = len; },
+      /** a = where the brush goes, f = where its flat edge faces: a real wrist turns less than the path */
+      steer(a, f) { ang = a; face = f == null ? null : f; },
+      /** new paint on the travelling brush: pig on every bristle (or pig / pig2 on its two halves) */
+      dip(p, k, p2) {
+        for (let b = 0; b < nb; b++) {
+          const t = p2 && off[b] > 0 ? p2 : p;
+          for (let j = 0; j < 4; j++) q[b * 4 + j] += (t[j] - q[b * 4 + j]) * k;
+          load[b] += Math.max(0, load0[b] - load[b]) * k;
+        }
+      },
       /** advance by a distance in px (fractions are carried to the next call) */
       advancePx(px) {
         carry += px / STEP;
         let steps = carry | 0; carry -= steps;
         for (; steps > 0 && !done; steps--) {
-          if (!releasing && (dist >= maxLen || (wantRelease && dist >= minLen))) { releasing = true; relLen = clamp(dist * 0.42, 14, 110); }
+          if (!releasing && (dist >= maxLen || (wantRelease && dist >= minLen))) { releasing = true; relLen = wantLen || clamp(dist * 0.42, 14, 110); }
           if (releasing) { rel += STEP / relLen; if (rel >= 1) { done = true; break; } }
           ang += curve * STEP + 0.006 * Math.sin(dist * 0.021 + ph);
           const dir = wav ? ang + Math.cos(dist * wavK) * Math.min(wav * wavK, 0.75) : ang;
-          const tx = Math.cos(dir), ty = Math.sin(dir), nx = -ty, ny = tx;
+          const tx = Math.cos(dir), ty = Math.sin(dir), nx = face == null ? -ty : -Math.sin(face), ny = face == null ? tx : Math.cos(face);
           x += tx * STEP; y += ty * STEP; dist += STEP; s++;
           if (x < -w || y < -w || x > W + w || y > H + w) { done = true; break; }
           const press = sstep(0, rampPx, dist) * (releasing ? Math.pow(1 - rel, 1.15) : 1) * (1 - 0.18 * sstep(60, 260, dist));

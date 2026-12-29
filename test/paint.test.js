@@ -40,6 +40,14 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   const shv = P.eventsFromSteps(E.markHow(S.parseSolo(sh.tab), { cat: 'solo' }));
   assert.ok(shv.filter(e => e.tech === 'double_stop').length >= 10);
   assert.strictEqual(shv.reduce((a, e) => a + e.len, 0), 144);
+  // una plettrata = una pennellata: le note legate restano nello stesso gesto
+  const kS = shv.findIndex(e => e.tech === 'slide') - 1, gS = P.gestureOf(shv, kS, 0.13);
+  assert.ok(kS >= 0 && gS.ev.length >= 2 && gS.ev.slice(1).every(e => e.joined));
+  assert.strictEqual(P.gestureOf(shv, shv.findIndex((e, i) => !e.joined && shv[i + 1] && !shv[i + 1].joined), 0.13), null);
+  const nS = gS.ev[1];
+  assert.strictEqual(gS.at(gS.start).midi, gS.ev[0].notes[0].midi);
+  assert.ok(Math.abs(gS.at(nS.i - 1e-6).midi - nS.notes[0].midi) < 0.01);      // arriva in tempo
+  const mid = gS.at(nS.i - P.slideSteps(gS.ev[0].len, 0.13) / 2); assert.ok(mid.mix > 0.3 && mid.mix < 0.7);
   // la pennellata avanza sempre, non torna indietro e si compie con la nota
   for (const rise of [0, 0.27, 0.8]) {
     let prev = 0;

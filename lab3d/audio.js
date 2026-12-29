@@ -311,7 +311,15 @@ function playSample(freq, when, duration, soft, string, bendTo, rise) {
   // legato e tap: si salta l'attacco del plettro (la nota parte già «suonata»)
   src.start(when, SAMPLE_OFFSET + (soft ? 0.018 : 0));
   src.stop(when + ring + 0.05);
-  if (string != null) voices[string] = { g, src };
+  if (string != null) voices[string] = { g, src, rate: rate * (bendTo ? bendTo / freq : 1) };
+}
+
+// slide: la nota che sta suonando sulla corda scivola di 'ratio' fra start e end
+export function glide(string, ratio, start, end) {
+  const v = voices[string];
+  if (!v || !v.rate) return;                 // con la sintesi: nota d'arrivo senza scivolamento
+  v.src.playbackRate.setValueAtTime(v.rate, start);
+  v.src.playbackRate.exponentialRampToValueAtTime(v.rate * ratio, end);
 }
 
 // Nota con bend: dai campioni una sola nota che sale; con la sintesi due note (partenza e arrivo).

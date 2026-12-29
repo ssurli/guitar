@@ -1,8 +1,8 @@
 import { loadExercises, toSteps } from './exercises.js';
-import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, shuffleStep, muteOthers, outLatency, clickAt, audioStreamDest } from './audio.js';
+import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, shuffleStep, muteOthers, glide, outLatency, clickAt, audioStreamDest } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 import { parseAsciiTab } from './asciitab.js';
-import { Painter, KEYS, tonicOf } from './paint.js';
+import { slideSteps, Painter, KEYS, tonicOf } from './paint.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
@@ -272,6 +272,11 @@ function schedule() {
       if (n.bendTo != null) {
         pluckBend(hz(n.string, n.fret), hz(n.string, n.bendTo), t, state.step * (held ? 1.6 : 0.45), dur, n.string);
       } else pluck(hz(n.string, n.fret), t, dur, n.how !== 'pick' && n.how !== 'sweep', n.string);
+      const nx = steps[i + held + 1] && steps[i + held + 1].notes[0];
+      if (nx && !nx.sustain && nx.how === 'legato' && nx.string === n.string && nx.legato !== 'h' && nx.legato !== 'p') {
+        const end = t + (held + 1) * state.step;
+        glide(n.string, Math.pow(2, (nx.fret - n.fret) / 12), end - slideSteps(held + 1, state.step) * state.step, end);
+      }
     });
     state.scheduled = i;
   }
