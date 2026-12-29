@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 // Copyright (c) 2026 Stefano Surlinelli — https://github.com/ssurli/guitarzorn
 /* MODIFICATO in ssurli/guitar il 2026-12-29 rispetto a ssurli/guitarzorn 50ec7ff:
-   create() accetta opts.ground = { base, mix(r, tone) }, il colore del fondo. Senza opts è identico. */
+   create() accetta opts.ground = { base, mix(r, tone) }, il colore del fondo, e opts.width, la
+   larghezza della tela. Senza opts è identico. */
 /* Guitarzorn — riff → painting, browser oil engine (called "Riff Painting v7" while it was being
    developed; unrelated to zorn_riff_v7.py)
    Pigment-space wet-on-wet oil engine.
@@ -54,6 +55,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 function create(canvas, seed, opts) {
+  const W = (opts && opts.width) || 1200;
   const GR = (opts && opts.ground) || null, BASE = GR ? GR.base : [0.80, 0.02, 0, 0.18];
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
@@ -306,6 +308,7 @@ function create(canvas, seed, opts) {
   function groundStrokes() {
     const list = [];
     const lay = (count, wMin, wMax, lMin, lMax, opts) => {
+      count = Math.round(count * W / 1200);
       for (let s = 0; s < count; s++) {
         const x = R(-80, W + 80), y = R(-40, H + 40);
         const ang = (nFlow(x, y) - 0.5) * 0.9 + (nFlow2(x, y) - 0.5) * 0.5 + R(-0.1, 0.1) + (rnd() < 0.5 ? Math.PI : 0);

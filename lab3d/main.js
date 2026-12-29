@@ -1,5 +1,5 @@
 import { loadExercises, toSteps } from './exercises.js';
-import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, clickAt, audioStreamDest } from './audio.js';
+import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, shuffleStep, muteOthers, outLatency, clickAt, audioStreamDest } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 import { parseAsciiTab } from './asciitab.js';
 import { Painter, KEYS, tonicOf } from './paint.js';
@@ -156,7 +156,7 @@ function setupImport() {
 function setupPainter(on) {
   const box = $('quadro'), ton = $('tonic');
   KEYS.forEach((k, i) => { const o = document.createElement('option'); o.value = i; o.textContent = k; ton.appendChild(o); });
-  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value, state.ex.backing); });
+  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value, state.ex.backing, state.ex.bar); });
   const apply = async () => {
     stop();
     if (!box.checked) {
@@ -167,7 +167,7 @@ function setupPainter(on) {
     try { await p.load(); } catch (e) { console.error(e); box.checked = false; $('rec-msg').textContent = 'Il quadro non si carica: ricarica la pagina.'; return; }
     if (!box.checked) return;          // se intanto è partito il Play, il quadro recupera le note già suonate
     painter = p; document.body.classList.add('paint');
-    p.setPiece(state.steps, +ton.value, state.ex.backing);
+    p.setPiece(state.steps, +ton.value, state.ex.backing, state.ex.bar);
     onResize();
   };
   box.addEventListener('change', apply);
@@ -180,13 +180,14 @@ function setZoom(z) {
   try { localStorage.setItem('lab3d.zoom', state.zoom.toFixed(3)); } catch (e) { /* storage non disponibile */ }
 }
 
+const barOf = ex => (ex && ex.bar) || 16;          // passi in una battuta
 function choose(i) {
   state.ex = state.list[i];
   state.steps = toSteps(state.ex, state.parse);
-  LEAD_IN = state.ex.backing ? 16 : 2;
-  TAIL = state.ex.backing ? 20 : 3;
+  LEAD_IN = state.ex.backing ? barOf(state.ex) : 2;
+  TAIL = state.ex.backing ? barOf(state.ex) * 1.25 : 3;
   $('tonic').value = tonicOf(state.ex);
-  if (painter) painter.setPiece(state.steps, +$('tonic').value, state.ex.backing);
+  if (painter) painter.setPiece(state.steps, +$('tonic').value, state.ex.backing, state.ex.bar);
   $('ex-title').textContent = state.ex.title;
   $('ex-cat').textContent = state.ex.catName;
   $('bpm').value = state.ex.bpmMid || 90;
@@ -200,7 +201,7 @@ function setBpm(bpm) {
   $('bpm-val').textContent = bpm + ' BPM';
   if (state.playing) {         // il cambio di tempo non fa saltare la posizione
     const c = audioCtx();
-    state.t0 = c.currentTime - (pos + LEAD_IN) * state.step;
+    state.t0 = c.currentTime - outLatency() - (pos + LEAD_IN) * state.step;
   }
 }
 
@@ -236,7 +237,9 @@ function position() {
       p -= k * len;
     } else { stop(); return state.steps.length - 1; }
   }
-  return p;
+  // quello che si vede segue quello che si SENTE: si toglie il ritardo di uscita dell'audio
+  // (telefoni, cuffie Bluetooth). Nel clip no: lì l'audio è registrato prima dell'uscita
+  return rec ? p : p - outLatency() / state.step;
 }
 
 // prenota l'audio un po' in anticipo, così il tempo resta stabile anche se un fotogramma tarda
@@ -251,8 +254,8 @@ function schedule() {
     for (let i = from; i <= steps.length; i++) {
       const t = state.t0 + (i + LEAD_IN) * state.step;
       if (t > ahead) break;
-      if (i < 0) { if ((i + LEAD_IN) % 4 === 0) clickAt(t); }
-      else if (i < steps.length) backingStep(i, t, back[Math.floor(i / 16) % back.length], state.step);
+      if (i < 0) { if ((i + LEAD_IN) % (barOf(state.ex) / 4) === 0) clickAt(t); }
+      else if (i < steps.length) (state.ex.feel === 'shuffle' ? shuffleStep : backingStep)(i, t, back[Math.floor(i / barOf(state.ex)) % back.length], state.step);
       else backingStep(0, t, back[0], state.step * 1.25);   // accordo finale sulla tonica
       state.backed = i;
     }
@@ -260,10 +263,11 @@ function schedule() {
   for (let i = state.scheduled + 1; i < steps.length; i++) {
     const t = state.t0 + (i + LEAD_IN) * state.step;
     if (t > ahead) break;
+    if (ex.mono && !steps[i].notes[0].sustain) muteOthers(steps[i].notes.map(n => n.string), t);
     steps[i].notes.forEach(n => {
       if (n.sustain) return;                      // nota tenuta: suona già dal passo prima
       let held = 0;                               // passi tenuti dopo questo
-      while (steps[i + held + 1] && steps[i + held + 1].notes[0].sustain && steps[i + held + 1].notes[0].string === n.string) held++;
+      while (steps[i + held + 1] && steps[i + held + 1].notes.some(m => m.sustain && m.string === n.string)) held++;
       const dur = held ? (held + 1) * state.step + 0.15 : Math.min(1.6, state.step * 2.6);
       if (n.bendTo != null) {
         pluckBend(hz(n.string, n.fret), hz(n.string, n.bendTo), t, state.step * (held ? 1.6 : 0.45), dur, n.string);
@@ -300,7 +304,7 @@ function startClip() {
   rec.icon.src = '../favicon.svg';
   $('loop').checked = false;
   // col quadro l'attesa è dimezzata: nei primi secondi si vede stendere il fondo
-  if (painter && state.ex.backing) LEAD_IN = 8;
+  if (painter && state.ex.backing) LEAD_IN = state.ex.bar || 8;
   $('rec').textContent = '■ Ferma clip';
   $('rec-msg').textContent = 'Registrazione in corso: lascia la pagina aperta fino alla fine.';
   onResize();
@@ -313,7 +317,7 @@ function finishClip(ended) {
   const done = () => {
     document.body.classList.remove('rec');
     $('loop').checked = r.loop;
-    LEAD_IN = state.ex.backing ? 16 : 2;
+    LEAD_IN = state.ex.backing ? barOf(state.ex) : 2;
     $('rec').textContent = '⏺ Clip';
     onResize();
   };
@@ -352,7 +356,7 @@ function composeClip(pos) {
     g.textAlign = 'right'; g.fillStyle = '#fbbf24'; g.font = '700 30px "Space Mono", monospace';
     g.fillText('ssurli.github.io/guitar', W - 40, top);
     g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '400 28px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85;
-    g.fillText(state.ex.id === 'solo:penta' ? 'Pentatonica e tavolozza di Zorn: cinque note, quattro colori' : 'Ogni nota un colore, ogni tecnica una pennellata', W / 2, H - 42);
+    g.fillText(['solo:penta', 'solo:shuffle'].includes(state.ex.id) ? 'Pentatonica e tavolozza di Zorn: cinque note, quattro colori' : 'Ogni nota un colore, ogni tecnica una pennellata', W / 2, H - 42);
     g.globalAlpha = 1; g.shadowBlur = 0;
     return;
   }

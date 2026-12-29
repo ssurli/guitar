@@ -25,19 +25,29 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   assert.strictEqual(ev.filter(e => e.tech === 'tapping').length, 4);
   const ch = P.eventsFromSteps([{ notes: [{ string: 0, fret: 5 }, { string: 1, fret: 5 }] }]);
   assert.strictEqual(ch[0].tech, 'double_stop'); assert.strictEqual(ch[0].notes.length, 2);
-  // composizione: ogni passo cade dentro la tela, per brani corti e lunghi
-  for (const n of [6, 20, 128, 700]) for (let i = 0; i < n; i++) for (const h of [-0.5, 0.5]) {
-    const [x, y] = P.placeAt(i, n, h);
-    assert.ok(x > 40 && x < 1160 && y >= 60 && y <= 740, n + ':' + i);
+  // sequenza nello spazio: sempre in avanti, distanza = tempo, dentro la tela
+  for (const [n, bar] of [[6, 16], [20, 16], [128, 16], [144, 12], [5000, 16]]) {
+    const L = P.layoutFor(n, bar);
+    assert.ok(L.width >= P.VIEW && L.width <= 4400, 'larghezza ' + n);
+    for (let i = 1; i < L.cols; i++) assert.ok(Math.abs(P.placeX(i, L) - P.placeX(i - 1, L) - L.px) < 1e-6);
+    assert.ok(P.placeX(L.cols - 1, L) < L.width - 60);
   }
-  assert.ok(P.touchSize(6, 0) > P.touchSize(2, 0) && P.touchSize(2, 0) > P.touchSize(1, 1));
+  assert.ok(P.placeY(0.5) < P.placeY(-0.5) && P.placeY(0.5) >= 80 && P.placeY(-0.5) <= 720);
+  assert.ok(P.touchSize(6, true) > P.touchSize(2, true) && P.touchSize(2, true) > P.touchSize(1, false));
+  // shuffle: 12 battute da 12 passi, bicordi letti come un solo evento a due note
+  const sh = S.SOLOS.find(x => x.id === 'solo:shuffle');
+  sh.tab.split('|').forEach((b, i) => assert.strictEqual(S.parseSolo(b).length, 12, 'battuta ' + (i + 1)));
+  const shv = P.eventsFromSteps(E.markHow(S.parseSolo(sh.tab), { cat: 'solo' }));
+  assert.ok(shv.filter(e => e.tech === 'double_stop').length >= 10);
+  assert.strictEqual(shv.reduce((a, e) => a + e.len, 0), 144);
   // la pennellata avanza sempre, non torna indietro e si compie con la nota
   for (const rise of [0, 0.27, 0.8]) {
     let prev = 0;
     for (let t = 0; t <= 1.0001; t += 0.01) { const v = P.progress(t, rise); assert.ok(v >= prev && v <= 1); prev = v; }
     assert.strictEqual(P.progress(1, rise), 1);
   }
-  assert.ok(P.progress(0.27, 0.27) >= 0.79);          // bend: curva compiuta quando la corda è salita
+  assert.ok(P.progress(0, 0) > 0.1);                  // all'attacco il segno c'è già
+  assert.ok(P.progress(0.27, 0.27) >= 0.75);          // bend: curva compiuta quando la corda è salita
   // assolo pentatonico: 8 battute esatte, una sola nota fuori scala, fondamentali tutte in scala
   const pe = S.SOLOS.find(x => x.id === 'solo:penta');
   pe.tab.split('|').forEach((b, i) => assert.strictEqual(S.parseSolo(b).length, 16, 'battuta ' + (i + 1)));
