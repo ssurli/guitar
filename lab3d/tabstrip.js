@@ -71,11 +71,11 @@ export class TabStrip {
         const isCur = i === Math.floor(pos);
         g.globalAlpha = past ? 0.4 : 1;
         // ogni nota in una «pillola» scura bordata del colore della corda; la corrente è gialla piena
-        g.fillStyle = isCur ? '#fbbf24' : 'rgba(16,12,22,0.95)';
+        g.fillStyle = isCur ? (n.paint ? n.paint.bg : '#fbbf24') : 'rgba(16,12,22,0.95)';
         g.strokeStyle = isCur ? '#fbbf24' : STRING_COLORS[n.string];
         g.lineWidth = 1.5;
         g.beginPath(); g.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2); g.fill(); g.stroke();
-        const col = isCur ? '#1a1208' : '#ffffff';
+        const col = isCur ? (n.paint ? n.paint.fg : '#1a1208') : '#ffffff';
         g.fillStyle = col;
         g.fillText(label, x, y + 1);
         g.strokeStyle = isCur ? '#fbbf24' : STRING_COLORS[n.string];

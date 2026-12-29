@@ -2,6 +2,7 @@ import { loadExercises, toSteps } from './exercises.js';
 import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, clickAt, audioStreamDest } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 import { parseAsciiTab } from './asciitab.js';
+import { Painter, KEYS, tonicOf } from './paint.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
@@ -19,6 +20,7 @@ const state = {
 
 let neck = null;
 const tab = new TabStrip($('tab'));
+let painter = null;            // quadro a olio (Guitarzorn): null se spento
 
 async function init() {
   try {
@@ -109,6 +111,7 @@ async function init() {
       applyBg();
     }).catch(() => { bgSel.parentElement.hidden = true; });
   });
+  setupPainter(qs.get('quadro') === '1');
   choose(+sel.value);
   onResize();
   window.addEventListener('resize', onResize);
@@ -149,6 +152,28 @@ function setupImport() {
   });
 }
 
+// Quadro a olio: il motore si carica solo se serve
+function setupPainter(on) {
+  const box = $('quadro'), ton = $('tonic');
+  KEYS.forEach((k, i) => { const o = document.createElement('option'); o.value = i; o.textContent = k; ton.appendChild(o); });
+  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value); });
+  const apply = async () => {
+    stop();
+    if (!box.checked) {
+      if (painter) painter.clear();
+      painter = null; document.body.classList.remove('paint'); onResize(); return;
+    }
+    const p = new Painter($('art'), $('artfx'), $('legend'));
+    try { await p.load(); } catch (e) { console.error(e); box.checked = false; $('rec-msg').textContent = 'Il quadro non si carica: ricarica la pagina.'; return; }
+    if (!box.checked) return;          // se intanto è partito il Play, il quadro recupera le note già suonate
+    painter = p; document.body.classList.add('paint');
+    p.setPiece(state.steps, +ton.value);
+    onResize();
+  };
+  box.addEventListener('change', apply);
+  if (on) { box.checked = true; apply(); }
+}
+
 function setZoom(z) {
   state.zoom = Math.min(1.6, Math.max(0.5, z));
   if (neck) neck.zoom = state.zoom;
@@ -160,6 +185,8 @@ function choose(i) {
   state.steps = toSteps(state.ex, state.parse);
   LEAD_IN = state.ex.backing ? 16 : 2;
   TAIL = state.ex.backing ? 20 : 3;
+  $('tonic').value = tonicOf(state.ex);
+  if (painter) painter.setPiece(state.steps, +$('tonic').value);
   $('ex-title').textContent = state.ex.title;
   $('ex-cat').textContent = state.ex.catName;
   $('bpm').value = state.ex.bpmMid || 90;
@@ -180,6 +207,7 @@ function setBpm(bpm) {
 function play() {
   const c = audioCtx();
   state.playing = true;
+  if (painter) painter.reset();
   state.t0 = c.currentTime + 0.05;
   state.scheduled = -1; state.lastIdx = -1; state.backed = null;
   $('play').textContent = '■ Stop';
@@ -271,6 +299,8 @@ function startClip() {
   rec = { out, g: out.getContext('2d'), mr, chunks, mime: mr.mimeType || mime, loop: $('loop').checked, icon: new Image() };
   rec.icon.src = '../favicon.svg';
   $('loop').checked = false;
+  // col quadro l'attesa è dimezzata: nei primi secondi si vede stendere il fondo
+  if (painter && state.ex.backing) LEAD_IN = 8;
   $('rec').textContent = '■ Ferma clip';
   $('rec-msg').textContent = 'Registrazione in corso: lascia la pagina aperta fino alla fine.';
   onResize();
@@ -283,6 +313,7 @@ function finishClip(ended) {
   const done = () => {
     document.body.classList.remove('rec');
     $('loop').checked = r.loop;
+    LEAD_IN = state.ex.backing ? 16 : 2;
     $('rec').textContent = '⏺ Clip';
     onResize();
   };
@@ -307,15 +338,24 @@ function composeClip(pos) {
   const { g, out } = rec, W = out.width, H = out.height;
   const sr = stage.getBoundingClientRect(), k = W / sr.width;
   g.fillStyle = '#0d0a10'; g.fillRect(0, 0, W, H);
-  g.drawImage($('gl'), 0, 0, W, H);
-  const tr = $('tab').getBoundingClientRect();
-  g.drawImage($('tab'), (tr.left - sr.left) * k, (tr.top - sr.top) * k, tr.width * k, tr.height * k);
+  const put = id => { const b = $(id).getBoundingClientRect(); g.drawImage($(id), (b.left - sr.left) * k, (b.top - sr.top) * k, b.width * k, b.height * k); return b; };
+  put('gl');
+  const tr = put('tab');
+  if (painter) { put('art'); put('artfx'); put('legend'); }
   g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10;
   g.fillStyle = '#fff';
   const top = 40;
   if (rec.icon.complete && rec.icon.naturalWidth) g.drawImage(rec.icon, 40, top - 22, 44, 44);
   g.font = '700 38px Inter, system-ui, sans-serif'; g.textAlign = 'left';
   g.fillText('Guitar Improv Lab', 96, top);
+  if (painter) {                 // col quadro: indirizzo in alto, niente scritte sopra la tela
+    g.textAlign = 'right'; g.fillStyle = '#fbbf24'; g.font = '700 30px "Space Mono", monospace';
+    g.fillText('ssurli.github.io/guitar', W - 40, top);
+    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '400 28px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85;
+    g.fillText('Ogni nota un colore, ogni tecnica una pennellata', W / 2, H - 42);
+    g.globalAlpha = 1; g.shadowBlur = 0;
+    return;
+  }
   // prossima nota, sotto la tab
   const ny = (tr.bottom - sr.top) * k + 50;
   g.font = '400 24px "Space Mono", monospace'; g.globalAlpha = 0.75; g.fillText('PROSSIMA', 40, ny); g.globalAlpha = 1;
@@ -350,19 +390,24 @@ function frame(now) {
   $('next').textContent = nx ? nx.notes.map(n => NAMES[n.string] + '·' + n.fret).join(' + ') : '–';
   if (neck) neck.update(state.steps, pos, dt);
   tab.draw(state.steps, pos);
+  if (painter) painter.update(pos, LEAD_IN, state.step, state.playing);
   if (rec && rec.mr.state === 'recording') composeClip(pos);
   requestAnimationFrame(frame);
 }
 
 function onResize() {
-  const r = stage.getBoundingClientRect();
+  const r = $('gl').getBoundingClientRect();        // col quadro il manico occupa solo una parte del palco
   if (neck) {
     // nel clip il manico si disegna a 1080 punti di larghezza, come il video
-    neck.renderer.setPixelRatio(rec ? 1080 / r.width : Math.min(2, window.devicePixelRatio || 1));
+    neck.renderer.setPixelRatio(rec ? 1080 / stage.getBoundingClientRect().width : Math.min(2, window.devicePixelRatio || 1));
     neck.resize(r.width, r.height);
   }
   const tr = $('tab').getBoundingClientRect();
   tab.resize(tr.width, tr.height);
+  if (painter) {
+    const a = $('artfx').getBoundingClientRect(), l = $('legend').getBoundingClientRect();
+    painter.resize(a.width, a.height, l.width, l.height);
+  }
 }
 
 init();

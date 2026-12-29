@@ -68,3 +68,14 @@ lascia il posto al motore audio dell'app.
 **Dove resta il testo**
 - Il testo incollato resta solo nel `localStorage` del browser.
 - Non includere nel repository tab di brani protetti: gli esempi e i test usano frasi originali.
+
+## Quadro a olio (Guitarzorn)
+
+**🎨 Quadro** (o `?quadro=1`) dipinge quello che il manico suona: manico sopra e tela sotto, affiancati su PC. **⏺ Clip** registra tutti e due nello stesso video.
+
+- `paint.js` trasforma i passi dell'esercizio in pennellate. Usa la stessa posizione di manico, tab e audio, quindi non c'è un secondo orologio.
+- Il colore dipende dal grado: la tonica è sempre ocra. Si ricava dal primo accordo della base, altrimenti è La; si cambia dal menu «Tonica = ocra».
+- Cerchio sul manico, nota corrente nella tab, etichetta sul pennello e legenda hanno la tinta della pennellata.
+- I brani lunghi vanno su due righe, come un pentagramma.
+- `vendor/guitarzorn/` contiene `riff-paint-oil.js` e `codifica.js` copiati senza modifiche da ssurli/guitarzorn (`web-oil/`, commit 50ec7ff). Restano sotto **EUPL-1.2** (vedi `LICENSE` nella cartella), non sotto la MIT del resto del repository. La copia evita che una modifica in Guitarzorn cambi questa pagina.
+- Test della parte pura: `node test/paint.test.js`.

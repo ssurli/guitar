@@ -1,0 +1,209 @@
+// Quadro a olio che cresce mentre il manico suona. Il motore pittorico e la codifica
+// nota → pigmento, tecnica → gesto sono di Guitarzorn (vendor/guitarzorn, EUPL-1.2); qui c'è
+// solo il collegamento: i passi dell'esercizio diventano eventi, e l'orologio è la stessa
+// posizione che muove manico, tab e audio (nessun secondo timer, quindi nessuno scarto).
+//
+// Il colore dipende dal GRADO, non dalla nota: la tonica è sempre ocra, la terza minore
+// vermiglione, la quarta nero, la quinta bianco, la settima minore ocra + nero.
+
+const OPEN = [64, 59, 55, 50, 45, 40];
+export const KEYS = ['Do', 'Do#', 'Re', 'Mib', 'Mi', 'Fa', 'Fa#', 'Sol', 'Lab', 'La', 'Sib', 'Si'];
+const LEGEND = [[0, 'ocra'], [3, 'vermiglione'], [5, 'nero'], [7, 'bianco'], [10, 'ocra+nero']];
+const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// tonica (0–11) dal primo accordo della base, es. 'Dm' → 2; La se non si sa
+export function tonicOf(ex) {
+  const m = /^([A-G])([b#]?)/.exec((ex && ex.backing && ex.backing[0]) || 'A');
+  return (LETTER[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? 11 : 0)) % 12;
+}
+
+// semitoni da sommare perché la tonica cada sul La della codifica (al massimo 6 su o giù)
+export function keyShift(tonic) {
+  const d = (9 - tonic + 12) % 12;
+  return d > 6 ? d - 12 : d;
+}
+
+// passi del manico → eventi: { i, len, tech, notes:[{midi, to}] } (i e len in passi)
+export function eventsFromSteps(steps) {
+  const out = [];
+  steps.forEach((st, i) => {
+    const on = st.notes.filter(n => !n.sustain);
+    if (!on.length) { if (out.length) out[out.length - 1].len = i + 1 - out[out.length - 1].i; return; }
+    const n = on[0];
+    let tech = 'normale';
+    if (on.length === 2) tech = 'double_stop';
+    else if (on.length > 2) tech = 'powerchord';
+    else if (n.bendTo != null) tech = 'bend';
+    else if (n.how === 'tap') tech = 'tapping';
+    else if (n.tech === '~') tech = 'vibrato';
+    else if (n.how === 'legato') tech = n.legato === 'h' ? 'hammer_on' : n.legato === 'p' ? 'pull_off' : 'slide';
+    out.push({ i, len: 1, tech, notes: on.map(m => ({ midi: OPEN[m.string] + m.fret, to: m.bendTo != null ? OPEN[m.string] + m.bendTo : null })) });
+  });
+  return out;
+}
+
+// dove cade ogni passo sulla tela: brani lunghi su due righe, come un pentagramma
+export function layoutFor(n) {
+  const rows = n > 72 ? 2 : 1;
+  return { rows, cols: Math.max(16, Math.ceil(n / rows)) };
+}
+
+const PIG = [[240, 188, 70], [224, 70, 34], [44, 34, 27], [248, 240, 220]];
+const rgbOf = p => [0, 1, 2].map(c => Math.round(PIG.reduce((a, q, k) => a + q[c] * p[k], 0)));
+const lum = c => (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
+const FONT = 'Inter, system-ui, sans-serif';
+
+export class Painter {
+  constructor(canvas, fx, legend) {
+    this.canvas = canvas; this.fx = fx; this.legend = legend;
+    this.eng = null; this.steps = []; this.events = []; this.tonic = 9; this.now = null;
+  }
+
+  async load() {
+    await import('./vendor/guitarzorn/riff-paint-oil.js');
+    await import('./vendor/guitarzorn/codifica.js');
+    this.G = window.GuitarzornPaint7; this.C = window.GuitarzornCodifica;
+  }
+
+  pigment(midi) { return this.C.pigmentFor(midi + this.shift); }
+
+  // steps: quelli del manico. A ogni nota si aggiunge .paint (colori del suo pigmento), così
+  // cerchio sul manico, tab e pennellata hanno la stessa tinta
+  setPiece(steps, tonic) {
+    this.steps = steps; this.tonic = tonic; this.shift = keyShift(tonic);
+    this.events = eventsFromSteps(steps);
+    steps.forEach(st => st.notes.forEach(n => {
+      const c = rgbOf(this.pigment(OPEN[n.string] + n.fret)), dark = lum(c) < 0.42;
+      n.paint = { bg: `rgb(${c})`, fg: dark ? '#fff7e6' : '#1a1208', ring: dark ? '#fff7e6' : '#1a1208' };
+    }));
+    const all = this.events.flatMap(e => e.notes.map(n => n.midi));
+    this.lo = Math.min(...all, 127) - 2; this.hi = Math.max(...all, 0) + 2;
+    if (this.hi - this.lo < 14) { const p = (14 - this.hi + this.lo) / 2; this.lo -= p; this.hi += p; }
+    this.grid = layoutFor(steps.length);
+    this.reset();
+  }
+
+  clear() { this.steps.forEach(st => st.notes.forEach(n => { delete n.paint; })); }
+
+  // tela nuova: il fondo si stende durante l'attesa prima della prima nota
+  reset() {
+    if (!this.G) return;
+    this.eng = this.G.create(this.canvas, 42);
+    this.eng.queueGround();
+    this.ground = this.eng.pending; this.ready = false;
+    this.next = 0; this.open = []; this.last = null; this.lastPos = null; this.now = null;
+    let s = 20260; this.rnd = () => (s = (s * 16807) % 2147483647) / 2147483647 - 0.5;   // stesso brano → stesso quadro
+  }
+
+  xy(i, midi) {
+    const { rows, cols } = this.grid, W = this.eng.width, H = this.eng.height, mx = 60, my = 50;
+    const row = Math.floor(i / cols) % rows, rh = H / rows;
+    return [mx + (i % cols + 0.35) / cols * (W - 2 * mx),
+      row * rh + rh - my - (midi - this.lo) / (this.hi - this.lo) * (rh - 2 * my), row];
+  }
+
+  strike(k, step) {
+    const ev = this.events[k], nx = this.events[k + 1], g = this.C.TECNICHE[ev.tech].gesto;
+    const dur = ev.len * step, stepPx = (this.eng.width - 120) / this.grid.cols, vel = 1.2 * (g.forza || 1);
+    const groups = g.fuso ? [ev.notes] : ev.notes.map(n => [n]);
+    groups.forEach((grp, v) => {
+      const n = grp[0], [x0, y0, row] = this.xy(ev.i, n.midi);
+      let pig = grp.map(m => this.pigment(m.midi)).reduce((a, b, j) => j ? this.C.mix(a, b, 1 / (j + 1)) : b);
+      if (g.chiaro) pig = this.C.mix(pig, this.C.BIANCO, g.chiaro);
+      let ang;
+      if (g.dir === 'verso') ang = -(g.angolo || 1);
+      else if (g.dir === 'fissa') ang = (g.angolo || 0) + this.rnd() * 0.15;
+      else if (g.dir === 'libera') ang = this.rnd() * (g.apertura == null ? 0.8 : g.apertura);
+      else {
+        const q = nx && this.xy(nx.i, nx.notes[0].midi);
+        ang = q && q[2] === row ? Math.atan2(q[1] - y0, Math.max(8, q[0] - x0)) * 0.6 + this.rnd() * 0.2 : this.rnd() * 0.4;
+      }
+      let x = x0 + this.rnd() * 6, y = y0 + this.rnd() * 8;
+      // legato: si parte dal tocco prima, se è ancora lì vicino (la pittura non perde il tempo)
+      if (g.unita && this.last && Math.hypot(this.last.x - x0, this.last.y - y0) < 70) { x = (this.last.x + x0) / 2; y = (this.last.y + y0) / 2; }
+      // la pennellata è lunga quanto la nota: non invade lo spazio di quelle dopo
+      const len = Math.max(40, ev.len * stepPx * 1.25), speed = Math.min(g.velocita || 260, len / Math.max(0.12, dur));
+      const id = k + '_' + v;
+      const st = this.eng.noteOn(id, {
+        pig, velocity: vel, x, y, ang, curve: g.curva == null ? this.rnd() * 0.003 : g.curva, speed: Math.max(speed, 70),
+        wMul: Math.max(0.85, g.larghezza || 1) * 1.25, thickMul: g.spessore, capacityMul: g.carica, dry: g.secco,
+        maxLen: Math.max(g.lunghezzaMax || 0, len * 1.2), soft: g.bordo, pickup: v && g.raccoltaSeconda ? g.raccoltaSeconda : g.raccolta,
+        opacity: g.opacita == null ? this.C.opacitaPer(vel) : g.opacita, wav: g.tremolo || 0, wavLen: g.passo || 62,
+      });
+      this.last = st;
+      this.open.push({ id, end: ev.i + ev.len * 0.94 });
+      if (!v) this.now = { st, ev, at: ev.i };
+    });
+  }
+
+  // pos: posizione in passi (la stessa di manico, tab e audio); lead: passi di attesa iniziale;
+  // step: secondi per passo
+  update(pos, lead, step, playing) {
+    if (!this.eng) return;
+    if (!playing) {                                   // fermo: il fondo si stende, il quadro resta com'è
+      this.eng.tick(this.ready ? 900 : 40000, 0);
+      this.ready = this.ready || this.eng.pending === 0;
+      this.drawFx(pos); return;
+    }
+    if (this.lastPos != null && pos < this.lastPos - 1) this.reset();       // nuovo giro
+    const dt = this.lastPos == null ? 0 : Math.max(0, Math.min(0.25, (pos - this.lastPos) * step));
+    this.lastPos = pos;
+    if (!this.ready) {
+      if (pos >= -0.5) { this.eng.finish(); this.ready = true; }
+      else {
+        const left = this.ground * Math.min(1, Math.max(0, (-pos - 0.8) / Math.max(1, lead - 0.8)));
+        let guard = 60;
+        while (this.eng.pending > left && guard--) this.eng.tick(12000, 0);
+      }
+    }
+    if (this.ready) {
+      while (this.next < this.events.length && this.events[this.next].i <= pos) {
+        this.lift(this.events[this.next].i);
+        this.strike(this.next++, step);
+      }
+      this.lift(pos);
+      this.eng.tick(900, dt);
+    }
+    this.drawFx(pos);
+  }
+
+  lift(pos) { this.open = this.open.filter(o => { if (o.end > pos) return true; this.eng.noteOff(o.id); return false; }); }
+
+  resize(w, h, lw, lh) {
+    const r = Math.min(2, window.devicePixelRatio || 1);
+    [[this.fx, w, h], [this.legend, lw, lh]].forEach(([c, a, b]) => { c.width = Math.max(1, Math.round(a * r)); c.height = Math.max(1, Math.round(b * r)); });
+  }
+
+  // etichetta col nome della nota sulla punta del pennello + legenda dei colori
+  drawFx(pos) {
+    const g = this.fx.getContext('2d'), W = this.fx.width, H = this.fx.height, k = W / this.eng.width;
+    g.clearRect(0, 0, W, H);
+    const cur = this.now && pos >= 0 && pos < this.now.at + this.now.ev.len + 0.6 ? this.now : null;
+    if (cur) {
+      const n = cur.ev.notes[0], c = rgbOf(this.pigment(n.midi)), dark = lum(c) < 0.42, r = 25 * k;
+      const x = cur.st.x * k, y = cur.st.y * k, ly = y - 58 * k < r + 4 ? y + 58 * k : y - 58 * k;
+      g.lineWidth = 3 * k; g.strokeStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * k;
+      g.beginPath(); g.arc(x, y, 27 * k, 0, 7); g.stroke();
+      g.fillStyle = `rgb(${c})`; g.beginPath(); g.arc(x, ly, r, 0, 7); g.fill(); g.stroke();
+      g.shadowBlur = 0; g.fillStyle = dark ? '#fff7e6' : '#1a1208'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `700 ${Math.round(21 * k)}px ${FONT}`; g.fillText(KEYS[n.midi % 12], x, ly + k);
+    }
+    this.drawLegend(cur ? (cur.ev.notes[0].midi - this.tonic + 120) % 12 : -1);
+  }
+
+  drawLegend(deg) {
+    const g = this.legend.getContext('2d'), W = this.legend.width, H = this.legend.height, cw = W / LEGEND.length;
+    const r = Math.min(H * 0.27, cw * 0.2);
+    g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle';
+    LEGEND.forEach(([d, label], j) => {
+      const x = (j + 0.5) * cw, y = H * 0.36, c = rgbOf(this.C.pigmentFor(57 + d)), on = d === deg;
+      g.globalAlpha = on ? 1 : 0.72;
+      g.fillStyle = `rgb(${c})`; g.strokeStyle = on ? '#fbbf24' : 'rgba(255,255,255,.55)'; g.lineWidth = on ? r * 0.22 : r * 0.07;
+      g.beginPath(); g.arc(x, y, r * (on ? 1.12 : 1), 0, 7); g.fill(); g.stroke();
+      g.fillStyle = lum(c) < 0.42 ? '#fff7e6' : '#1a1208'; g.font = `700 ${Math.round(r * 0.82)}px ${FONT}`;
+      g.fillText(KEYS[(this.tonic + d) % 12], x, y + 1);
+      g.fillStyle = '#f4ede4'; g.font = `400 ${Math.round(Math.min(H * 0.17, cw * 0.13))}px ${FONT}`; g.fillText(label, x, H * 0.84);
+    });
+    g.globalAlpha = 1;
+  }
+}

@@ -821,7 +821,9 @@ export class Neck3D {
           const lf = this.lift[L++];
           const xl = NX(note);
           // colore secondo la tecnica: giallo plettrata, azzurro tap (T), verde legato (h / p)
-          lf.material.map = note.how === 'tap'
+          lf.material.map = note.paint      // col quadro: la tinta della pennellata, con la tecnica in lettera
+            ? numberTexture((note.how === 'tap' ? 'T' : note.how === 'legato' ? note.legato : '') + note.fret, { ring: true, bg: note.paint.bg, fg: note.paint.fg, ringColor: note.paint.ring })
+            : note.how === 'tap'
             ? numberTexture('T' + note.fret, { ring: true, bg: '#22d3ee', fg: '#05202a', ringColor: '#0e5b6b' })
             : note.how === 'legato'
               ? numberTexture(note.legato + note.fret, { ring: true, bg: '#a3e635', fg: '#142004', ringColor: '#3f6212' })
