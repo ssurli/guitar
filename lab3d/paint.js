@@ -204,7 +204,7 @@ export class Painter {
       capacityMul: 3, dry: 1.3, pickup: 0.03, opacity: this.C.opacitaPer(1.2), rampPx: 9, maxLen: 1e6 });
     st.speed = 0;
     this.gest.push({ G, st, x0, lift: Math.min(42, Math.max(9, G.last.len * this.layout.px * 0.35)), at: G.start, face: 0 });
-    this.now = { st, ev: first, at: first.i }; this.last = st;
+    this.now = { G, st, ev: first, at: first.i }; this.last = st;
     return true;
   }
 
@@ -245,7 +245,7 @@ export class Painter {
 
   strike(k, step) {
     const cur = this.gest.find(g => g.G.ev.includes(this.events[k]));
-    if (cur) { this.now = { st: cur.st, ev: this.events[k], at: this.events[k].i }; return; }
+    if (cur) { this.now = { G: cur.G, st: cur.st, ev: this.events[k], at: this.events[k].i }; return; }
     if (this.startGesture(k, step)) return;
     const ev = this.events[k], nx = this.events[k + 1], g = this.C.TECNICHE[ev.tech].gesto;
     const stepPx = this.layout.px, size = touchSize(ev.len * 16 / this.bar, ev.i % (this.bar / 4) === 0), vel = 1.2 * (g.forza || 1);
@@ -373,16 +373,18 @@ export class Painter {
     const g = this.fx.getContext('2d'), W = this.fx.width, H = this.fx.height, k = W / VIEW;
     g.clearRect(0, 0, W, H);
     const cur = this.now && pos >= 0 && pos < this.now.at + this.now.ev.len ? this.now : null;
+    // la nota che si sente adesso: a metà di un bend o di uno slide è già quella d'arrivo
+    const s = cur && cur.G ? cur.G.at(pos) : null, midi = s ? (s.mix >= 0.5 ? s.to : s.from) : cur ? cur.ev.notes[0].midi : 0;
     if (cur) {
-      const n = cur.ev.notes[0], c = rgbOf(this.pigment(n.midi)), dark = lum(c) < 0.42, r = 25 * k;
+      const c = rgbOf(this.pigment(midi)), dark = lum(c) < 0.42, r = 25 * k;
       const x = (cur.st.x - this.cam) * k, y = cur.st.y * k, ly = y - 58 * k < r + 4 ? y + 58 * k : y - 58 * k;
       g.lineWidth = 3 * k; g.strokeStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 8 * k;
       g.beginPath(); g.arc(x, y, 27 * k, 0, 7); g.stroke();
       g.fillStyle = `rgb(${c})`; g.beginPath(); g.arc(x, ly, r, 0, 7); g.fill(); g.stroke();
       g.shadowBlur = 0; g.fillStyle = dark ? '#fff7e6' : '#1a1208'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `700 ${Math.round(21 * k)}px ${FONT}`; g.fillText(KEYS[n.midi % 12], x, ly + k);
+      g.font = `700 ${Math.round(21 * k)}px ${FONT}`; g.fillText(KEYS[midi % 12], x, ly + k);
     }
-    this.drawLegend(cur ? (cur.ev.notes[0].midi - this.tonic + 120) % 12 : -1);
+    this.drawLegend(cur ? (midi - this.tonic + 120) % 12 : -1);
   }
 
   drawLegend(deg) {
