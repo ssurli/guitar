@@ -28,7 +28,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
   // sequenza nello spazio: sempre in avanti, distanza = tempo, dentro la tela
   for (const [n, bar] of [[6, 16], [20, 16], [128, 16], [144, 12], [5000, 16]]) {
     const L = P.layoutFor(n, bar);
-    assert.ok(L.width >= P.VIEW && L.width <= 4400, 'larghezza ' + n);
+    assert.ok(L.width >= P.VIEW && L.width <= 5000, 'larghezza ' + n);
     for (let i = 1; i < L.cols; i++) assert.ok(Math.abs(P.placeX(i, L) - P.placeX(i - 1, L) - L.px) < 1e-6);
     assert.ok(P.placeX(L.cols - 1, L) < L.width - 60);
   }

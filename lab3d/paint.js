@@ -50,7 +50,7 @@ export function eventsFromSteps(steps) {
 // due segni è la distanza fra due note. La tela è lunga quanto il brano e scorre sotto una
 // finestra larga VIEW; a fine brano si vede il quadro intero, a fasce che si leggono come righe.
 export const VIEW = 1200, HEIGHT = 800, MX = 90;
-const BAR_PX = 340, MAX_W = 4400;
+const BAR_PX = 400, MAX_W = 5000;
 export function layoutFor(n, bar = 16) {
   const px = Math.min(Math.max(BAR_PX / bar, (VIEW - 2 * MX) / n), Math.max(4, (MAX_W - 2 * MX) / n));
   // brani lunghissimi (oltre 4 px a passo): a fine tela si ricomincia da una tela nuova
@@ -58,13 +58,14 @@ export function layoutFor(n, bar = 16) {
   return { px, cols, width: Math.max(VIEW, Math.round(2 * MX + cols * px)) };
 }
 export const placeX = (i, L) => MX + (i % L.cols) * L.px;
-export const placeY = h => Math.min(720, Math.max(80, HEIGHT / 2 - h * 540));   // h: -0.5 grave … 0.5 acuta
+export const placeY = h => Math.min(720, Math.max(80, HEIGHT / 2 - h * 580));   // h: -0.5 grave … 0.5 acuta
 
-// fondo: grigio caldo chiaro, fatto con gli stessi quattro pigmenti (quasi tutto bianco)
+// fondo: grigio caldo chiaro, fatto con gli stessi quattro pigmenti (quasi tutto bianco);
+// poco contrastato, perché nessun segno del fondo sembri una nota
 const GROUND = {
   base: [0.13, 0.015, 0.009, 0.846],
   mix: (r, tone) => r < 0.5 ? [0.13, 0.015, 0.004 + 0.018 * tone, 0.85] : r < 0.74 ? [0.08, 0.01, 0.006, 0.904]
-    : r < 0.92 ? [0.27, 0.035, 0.015, 0.68] : [0.14, 0.02, 0.045, 0.795],
+    : r < 0.92 ? [0.2, 0.025, 0.012, 0.763] : [0.135, 0.018, 0.026, 0.821],
 };
 const CHORD = /^([A-G])([b#]?)/;
 export const inPentatonic = deg => [0, 3, 5, 7, 10].includes(((deg % 12) + 12) % 12);
@@ -143,7 +144,7 @@ export class Painter {
 
   // steps: quelli del manico. A ogni nota si aggiunge .paint (colori del suo pigmento), così
   // cerchio sul manico, tab e pennellata hanno la stessa tinta
-  setPiece(steps, tonic, backing, bar = 16) {
+  setPiece(steps, tonic, bar = 16) {
     this.bar = bar; this.layout = layoutFor(steps.length, bar);
     this.steps = steps; this.tonic = tonic; this.shift = keyShift(tonic);
     this.events = eventsFromSteps(steps);
@@ -154,14 +155,6 @@ export class Painter {
     const all = this.events.flatMap(e => e.notes.map(n => n.midi));
     this.lo = Math.min(...all, 127) - 2; this.hi = Math.max(...all, 0) + 2;
     if (this.hi - this.lo < 14) { const p = (14 - this.hi + this.lo) / 2; this.lo -= p; this.hi += p; }
-    // campiture: una per battuta, dalla fondamentale dell'accordo (senza base: la nota più lunga)
-    this.masses = [];
-    for (let b = 0; b * bar < steps.length; b++) {
-      let pc;
-      if (backing) pc = rootOf(backing[b % backing.length]);
-      else { const e = this.events.filter(v => Math.floor(v.i / bar) === b).sort((x, y) => y.len - x.len)[0]; if (!e) continue; pc = e.notes[0].midi % 12; }
-      this.masses.push({ i: b * bar, midi: 57 + (pc + 3) % 12 });
-    }
     this.reset();
   }
 
@@ -173,26 +166,11 @@ export class Painter {
     this.eng = this.G.create(this.canvas, 42, { ground: GROUND, width: this.layout.width });
     this.eng.queueGround();
     this.ground = this.eng.pending; this.ready = false;
-    this.next = 0; this.nextMass = 0; this.open = []; this.moving = []; this.gest = []; this.cam = 0; this.reveal = 0; this.page = 0; this.last = null; this.lastPos = null; this.now = null;
+    this.next = 0; this.moving = []; this.gest = []; this.cam = 0; this.reveal = 0; this.page = 0; this.last = null; this.lastPos = null; this.now = null;
     let s = 20260; this.rnd = () => (s = (s * 16807) % 2147483647) / 2147483647 - 0.5;   // stesso brano → stesso quadro
   }
 
   xy(i, midi) { return [placeX(i, this.layout), placeY((midi - this.lo) / (this.hi - this.lo) - 0.5)]; }
-
-  // campitura larga dell'accordo: un colpo solo, insieme all'accordo, lunga la sua battuta.
-  // Sta dalla parte opposta alla melodia (melodia acuta → campitura in basso), per equilibrio
-  layMass(m, step) {
-    const mel = this.events.filter(e => e.i >= m.i && e.i < m.i + this.bar).map(e => this.xy(e.i, e.notes[0].midi)[1]);
-    const avg = mel.length ? mel.reduce((p, q) => p + q, 0) / mel.length : 400;
-    const x = placeX(m.i, this.layout), y = avg < 400 ? avg + 210 : avg - 210, len = this.bar * this.layout.px * 1.1;
-    const pig = this.C.mix(this.C.pigmentFor(m.midi + this.shift), GROUND.base, 0.3), tilt = this.rnd() * 0.5;
-    [-1, 0, 1].forEach(j => {
-      const id = 'm' + m.i + '_' + j;
-      this.eng.noteOn(id, { pig, velocity: 1.3, x: x + this.rnd() * 40, y: Math.min(730, Math.max(70, y + j * 74 + this.rnd() * 20 - Math.sin(tilt) * len / 2)),
-        ang: tilt + this.rnd() * 0.2, curve: this.rnd() * 0.002, speed: len / 0.13, wMul: 2.8, thickMul: 0.7, capacityMul: 1.3, dry: 1.4, opacity: 0.62, pickup: 0.05, maxLen: len * (0.85 + 0.2 * this.rnd()) });
-      this.open.push({ id, end: m.i + 0.1 / step });
-    });
-  }
 
   // gesto unico per una catena di note legate
   startGesture(k, step) {
@@ -208,12 +186,20 @@ export class Painter {
     return true;
   }
 
-  // pigmenti di una nota: uno, o i due vicini se è fuori dalla pentatonica
+  // pigmenti di una nota: uno, o i due vicini se è fuori dalla pentatonica (prima l'acuto)
   paintsOf(m) {
     const inside = v => inPentatonic(v - this.tonic + 120);
     if (inside(m)) return [this.pigment(m)];
     let a = m, b = m; while (!inside(a)) a--; while (!inside(b)) b++;
-    return [this.pigment(a), this.pigment(b)];
+    return [this.pigment(b), this.pigment(a)];
+  }
+
+  // colori sul pennello per le note di un attacco: uno, o due (metà alta e metà bassa); negli
+  // accordi di tre o più note le due metà sono la più acuta e la fusione delle altre
+  brushOf(notes) {
+    if (notes.length === 1) return this.paintsOf(notes[0].midi);
+    const [top, ...low] = notes.map(n => n.midi).sort((a, b) => b - a).map(m => this.pigment(m));
+    return [top, low.reduce((a, p, j) => j ? this.C.mix(a, p, 1 / (j + 1)) : p, null)];
   }
 
   // porta i pennelli dei gesti legati lungo la loro guida: avanti col tempo, su e giù con l'altezza
@@ -249,47 +235,42 @@ export class Painter {
     if (this.startGesture(k, step)) return;
     const ev = this.events[k], nx = this.events[k + 1], g = this.C.TECNICHE[ev.tech].gesto;
     const stepPx = this.layout.px, size = touchSize(ev.len * 16 / this.bar, ev.i % (this.bar / 4) === 0), vel = 1.2 * (g.forza || 1);
-    const groups = g.fuso ? [ev.notes] : ev.notes.map(n => [n]);
-    // nota fuori dalla pentatonica: non un colore nuovo né un grigio, ma i due pigmenti vicini
-    // accostati senza mescolarli, in due tocchi sottili
-    const out = ev.notes.length === 1 && !inPentatonic(ev.notes[0].midi - this.tonic + 120);
-    if (out) groups.push(ev.notes);
-    groups.forEach((grp, v) => {
-      const n = grp[0], [x0, y0] = this.xy(ev.i, n.midi);
-      let pig = grp.map(m => this.pigment(m.midi)).reduce((a, b, j) => j ? this.C.mix(a, b, 1 / (j + 1)) : b);
-      if (out) { let m = n.midi; do m += v ? 1 : -1; while (!inPentatonic(m - this.tonic + 120)); pig = this.pigment(m); }
-      if (g.chiaro) pig = this.C.mix(pig, this.C.BIANCO, g.chiaro);
-      let ang;
-      if (g.dir === 'verso') ang = -(g.angolo || 1);
-      else if (g.dir === 'fissa') ang = (g.angolo || 0) + this.rnd() * 0.15;
-      else if (g.dir === 'libera') ang = this.rnd() * (g.apertura == null ? 0.8 : g.apertura);
-      else {
-        const q = nx && this.xy(nx.i, nx.notes[0].midi);
-        ang = q && q[0] > x0 ? Math.atan2(q[1] - y0, q[0] - x0) * 0.75 + this.rnd() * 0.2 : this.rnd() * 0.4;
-      }
-      ang = Math.max(-1.1, Math.min(1.1, ang));            // sempre in avanti
-      let x = x0, y = y0 + this.rnd() * 8 + (out ? v * 26 - 13 : 0);
-      // legato: si parte dal tocco prima, se è ancora lì vicino (la pittura non perde il tempo)
-      if (g.unita && this.last && Math.hypot(this.last.x - x0, this.last.y - y0) < 70) { x = Math.min(x0, (this.last.x + x0) / 2); y = (this.last.y + y0) / 2; }
-      // la pennellata è lunga quanto la nota: non invade lo spazio di quelle dopo
-      const len = Math.max(38, ev.len * stepPx * 0.95);
-      const total = len + Math.min(110, Math.max(14, len * 0.42)) + 4, id = k + '_' + v;
-      // la curva del gesto si ferma prima della verticale: il pennello non torna mai indietro
-      let curve = g.curva == null ? this.rnd() * 0.003 : g.curva;
-      curve = Math.max((-1.3 - ang) / total, Math.min((1.3 - ang) / total, curve));
-      const st = this.eng.noteOn(id, {
-        pig, velocity: vel, x, y, ang, curve, speed: 0,
-        wMul: Math.max(0.85, g.larghezza || 1) * size * (out ? 0.55 : 1), thickMul: (g.spessore || 1) * (ev.len >= 4 ? 1.3 : 1), capacityMul: (g.carica || 1) * (ev.len >= 4 ? 1.7 : 1), dry: g.secco,
-        maxLen: len, soft: g.bordo, pickup: v && g.raccoltaSeconda ? g.raccoltaSeconda : g.raccolta,
-        opacity: g.opacita == null ? this.C.opacitaPer(vel) : g.opacita, wav: g.tremolo || 0, wavLen: g.passo || 62,
-      });
-      this.last = st;
-      // il motore alza il pennello da solo dopo maxLen, in un tratto di stacco: la corsa totale
-      // (corpo + stacco) si compie dentro la durata della nota, vedi drive()
-      const rise = ev.tech === 'bend' ? Math.min(0.8, (ev.len > 1 ? 1.6 : 0.45) / ev.len) : 0;
-      this.moving.push({ st, i: ev.i, len: ev.len * 0.96, rise, total });
-      if (!v) this.now = { st, ev, at: ev.i };
+    // un attacco = un segno, sempre. Se i colori sono due (bicordo, oppure nota fuori dalla
+    // pentatonica: i due pigmenti vicini) stanno sulle due metà dello stesso pennello, l'acuto sopra
+    const [x0, y0] = this.xy(ev.i, ev.notes.reduce((a, n) => a + n.midi, 0) / ev.notes.length);
+    let pigs = this.brushOf(ev.notes);
+    if (g.chiaro) pigs = pigs.map(p => this.C.mix(p, this.C.BIANCO, g.chiaro));
+    let ang;
+    if (g.dir === 'verso') ang = -(g.angolo || 1);
+    else if (g.dir === 'fissa') ang = (g.angolo || 0) + this.rnd() * 0.15;
+    else if (g.dir === 'libera') ang = this.rnd() * (g.apertura == null ? 0.8 : g.apertura);
+    else {
+      const q = nx && this.xy(nx.i, nx.notes[0].midi);
+      ang = q && q[0] > x0 ? Math.atan2(q[1] - y0, q[0] - x0) * 0.75 + this.rnd() * 0.2 : this.rnd() * 0.4;
+    }
+    ang = Math.max(-1.1, Math.min(1.1, ang));            // sempre in avanti
+    let x = x0, y = y0 + this.rnd() * 8;
+    // legato: si parte dal tocco prima, se è ancora lì vicino (la pittura non perde il tempo)
+    if (g.unita && this.last && Math.hypot(this.last.x - x0, this.last.y - y0) < 70) { x = Math.min(x0, (this.last.x + x0) / 2); y = (this.last.y + y0) / 2; }
+    // la pennellata è lunga quanto la nota: non invade lo spazio di quelle dopo
+    const len = Math.max(38, ev.len * stepPx * 0.95);
+    const total = len + Math.min(110, Math.max(14, len * 0.42)) + 4, id = 'n' + k;
+    // la curva del gesto si ferma prima della verticale: il pennello non torna mai indietro
+    let curve = g.curva == null ? this.rnd() * 0.003 : g.curva;
+    curve = Math.max((-1.3 - ang) / total, Math.min((1.3 - ang) / total, curve));
+    const st = this.eng.noteOn(id, {
+      pig: pigs[0], velocity: vel, x, y, ang, curve, speed: 0,
+      wMul: Math.max(0.85, g.larghezza || 1) * size * (pigs[1] ? 1.25 : 1), thickMul: (g.spessore || 1) * (ev.len >= 4 ? 1.3 : 1), capacityMul: (g.carica || 1) * (ev.len >= 4 ? 1.7 : 1), dry: g.secco,
+      maxLen: len, soft: g.bordo, pickup: g.raccolta,
+      opacity: g.opacita == null ? this.C.opacitaPer(vel) : g.opacita, wav: g.tremolo || 0, wavLen: g.passo || 62,
     });
+    if (pigs[1]) st.dip(pigs[0], 1, pigs[1]);
+    this.last = st;
+    // il motore alza il pennello da solo dopo maxLen, in un tratto di stacco: la corsa totale
+    // (corpo + stacco) si compie dentro la durata della nota, vedi drive()
+    const rise = ev.tech === 'bend' ? Math.min(0.8, (ev.len > 1 ? 1.6 : 0.45) / ev.len) : 0;
+    this.moving.push({ st, i: ev.i, len: ev.len * 0.96, rise, total });
+    this.now = { st, ev, at: ev.i };
   }
 
   // pos: posizione in passi (la stessa di manico, tab e audio); lead: passi di attesa iniziale;
@@ -314,17 +295,14 @@ export class Painter {
       }
     }
     if (this.ready) {
-      while (this.nextMass < this.masses.length && this.masses[this.nextMass].i <= pos) this.layMass(this.masses[this.nextMass++], step);
       while (this.next < this.events.length && this.events[this.next].i <= pos) {
         const page = Math.floor(this.events[this.next].i / this.layout.cols);
         if (page > this.page) {                       // brano più lungo della tela: tela nuova
-          const { next, nextMass, lastPos } = this;
-          this.reset(); this.eng.finish(); Object.assign(this, { ready: true, next, nextMass, lastPos, page });
+          const { next, lastPos } = this;
+          this.reset(); this.eng.finish(); Object.assign(this, { ready: true, next, lastPos, page });
         }
-        this.lift(this.events[this.next].i);
         this.strike(this.next++, step);
       }
-      this.lift(pos);
       this.drive(pos, dt);
       this.driveGestures(pos);
       this.eng.tick(2400, dt);
@@ -343,8 +321,6 @@ export class Painter {
       return true;
     });
   }
-
-  lift(pos) { this.open = this.open.filter(o => { if (o.end > pos) return true; this.eng.noteOff(o.id); return false; }); }
 
   resize(w, h, lw, lh) {
     const r = Math.min(2, window.devicePixelRatio || 1);

@@ -156,7 +156,7 @@ function setupImport() {
 function setupPainter(on) {
   const box = $('quadro'), ton = $('tonic');
   KEYS.forEach((k, i) => { const o = document.createElement('option'); o.value = i; o.textContent = k; ton.appendChild(o); });
-  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value, state.ex.backing, state.ex.bar); });
+  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value, state.ex.bar); });
   const apply = async () => {
     stop();
     if (!box.checked) {
@@ -167,7 +167,7 @@ function setupPainter(on) {
     try { await p.load(); } catch (e) { console.error(e); box.checked = false; $('rec-msg').textContent = 'Il quadro non si carica: ricarica la pagina.'; return; }
     if (!box.checked) return;          // se intanto è partito il Play, il quadro recupera le note già suonate
     painter = p; document.body.classList.add('paint');
-    p.setPiece(state.steps, +ton.value, state.ex.backing, state.ex.bar);
+    p.setPiece(state.steps, +ton.value, state.ex.bar);
     onResize();
   };
   box.addEventListener('change', apply);
@@ -187,7 +187,7 @@ function choose(i) {
   LEAD_IN = state.ex.backing ? barOf(state.ex) : 2;
   TAIL = state.ex.backing ? barOf(state.ex) * 1.25 : 3;
   $('tonic').value = tonicOf(state.ex);
-  if (painter) painter.setPiece(state.steps, +$('tonic').value, state.ex.backing, state.ex.bar);
+  if (painter) painter.setPiece(state.steps, +$('tonic').value, state.ex.bar);
   $('ex-title').textContent = state.ex.title;
   $('ex-cat').textContent = state.ex.catName;
   $('bpm').value = state.ex.bpmMid || 90;
