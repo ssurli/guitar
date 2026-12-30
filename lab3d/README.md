@@ -68,3 +68,18 @@ lascia il posto al motore audio dell'app.
 **Dove resta il testo**
 - Il testo incollato resta solo nel `localStorage` del browser.
 - Non includere nel repository tab di brani protetti: gli esempi e i test usano frasi originali.
+
+## Quadro a olio (Guitarzorn)
+
+**🎨 Quadro** (o `?quadro=1`) dipinge quello che il manico suona: manico sopra e tela sotto, affiancati su PC. **⏺ Clip** registra tutti e due nello stesso video.
+
+- `paint.js` trasforma i passi dell'esercizio in pennellate. Usa la stessa posizione di manico, tab e audio, quindi non c'è un secondo orologio.
+- Il colore dipende dal grado: la tonica è sempre ocra. Si ricava dal primo accordo della base, altrimenti è La; si cambia dal menu «Tonica = ocra».
+- Cerchio sul manico, nota corrente nella tab, etichetta sul pennello e legenda hanno la tinta della pennellata.
+- Composizione: lo spazio è il tempo. Il pennello va sempre in avanti, da sinistra a destra, e la distanza fra due segni è la distanza fra due note; l'altezza segue l'altezza della nota. La tela è lunga quanto il brano (`layoutFor`) e scorre sotto la finestra; alla fine si vede il quadro intero, a fasce che si leggono come righe. Fondo grigio caldo fatto con i quattro pigmenti; note tenute larghe e passaggi veloci piccoli.
+- Una plettrata = una pennellata: le note legate (slide `/`, hammer-on, pull-off) non hanno un tocco proprio. Il pennello resta sulla tela, va in diagonale all'altezza nuova e cambia colore: sfumato nello slide, netto nel legato (`gestureOf`). Anche il bend è un gesto così: altezza e colore salgono con la corda verso la nota d'arrivo. Nello slide anche il suono scivola (`glide`, `slideSteps`).
+- Sincronia: all'attacco il segno c'è già (`HIT`) e la pennellata si chiude con la nota; manico, tab e quadro seguono il suono all'uscita (`outLatency`); con `mono` negli assoli una nota nuova ferma quella prima.
+- Un attacco = un segno, sempre e in ordine: la base non si dipinge. Bicordo: un tocco solo con due colori, l'acuto sulla metà alta del pennello. Nota fuori dalla pentatonica: un tocco solo con i due pigmenti vicini, senza mescolarli.
+- Assolo `solo:penta` (originale, La minore pentatonica): anche le fondamentali della base sono le cinque note della scala.
+- `vendor/guitarzorn/` contiene `riff-paint-oil.js` (con una modifica, segnata in testa al file: colore del fondo e larghezza della tela si possono scegliere, una pennellata viva si può guidare e ricaricare) e `codifica.js` (senza modifiche), copiati da ssurli/guitarzorn (`web-oil/`, commit 50ec7ff). Restano sotto **EUPL-1.2** (vedi `LICENSE` nella cartella), non sotto la MIT del resto del repository. La copia evita che una modifica in Guitarzorn cambi questa pagina.
+- Test della parte pura: `node test/paint.test.js`.

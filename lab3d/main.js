@@ -1,7 +1,8 @@
 import { loadExercises, toSteps } from './exercises.js';
-import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, clickAt, audioStreamDest } from './audio.js';
+import { audioCtx, pluck, pluckBend, hz, setTone, TONES, backingStep, shuffleStep, muteOthers, glide, outLatency, clickAt, audioStreamDest } from './audio.js';
 import { TabStrip } from './tabstrip.js';
 import { parseAsciiTab } from './asciitab.js';
+import { slideSteps, Painter, KEYS, tonicOf } from './paint.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
@@ -19,6 +20,7 @@ const state = {
 
 let neck = null;
 const tab = new TabStrip($('tab'));
+let painter = null;            // quadro a olio (Guitarzorn): null se spento
 
 async function init() {
   try {
@@ -109,6 +111,7 @@ async function init() {
       applyBg();
     }).catch(() => { bgSel.parentElement.hidden = true; });
   });
+  setupPainter(qs.get('quadro') === '1');
   choose(+sel.value);
   onResize();
   window.addEventListener('resize', onResize);
@@ -149,17 +152,42 @@ function setupImport() {
   });
 }
 
+// Quadro a olio: il motore si carica solo se serve
+function setupPainter(on) {
+  const box = $('quadro'), ton = $('tonic');
+  KEYS.forEach((k, i) => { const o = document.createElement('option'); o.value = i; o.textContent = k; ton.appendChild(o); });
+  ton.addEventListener('change', () => { stop(); if (painter) painter.setPiece(state.steps, +ton.value, state.ex.bar); });
+  const apply = async () => {
+    stop();
+    if (!box.checked) {
+      if (painter) painter.clear();
+      painter = null; document.body.classList.remove('paint'); onResize(); return;
+    }
+    const p = new Painter($('art'), $('artfx'), $('legend'));
+    try { await p.load(); } catch (e) { console.error(e); box.checked = false; $('rec-msg').textContent = 'Il quadro non si carica: ricarica la pagina.'; return; }
+    if (!box.checked) return;          // se intanto è partito il Play, il quadro recupera le note già suonate
+    painter = p; document.body.classList.add('paint');
+    p.setPiece(state.steps, +ton.value, state.ex.bar);
+    onResize();
+  };
+  box.addEventListener('change', apply);
+  if (on) { box.checked = true; apply(); }
+}
+
 function setZoom(z) {
   state.zoom = Math.min(1.6, Math.max(0.5, z));
   if (neck) neck.zoom = state.zoom;
   try { localStorage.setItem('lab3d.zoom', state.zoom.toFixed(3)); } catch (e) { /* storage non disponibile */ }
 }
 
+const barOf = ex => (ex && ex.bar) || 16;          // passi in una battuta
 function choose(i) {
   state.ex = state.list[i];
   state.steps = toSteps(state.ex, state.parse);
-  LEAD_IN = state.ex.backing ? 16 : 2;
-  TAIL = state.ex.backing ? 20 : 3;
+  LEAD_IN = state.ex.backing ? barOf(state.ex) : 2;
+  TAIL = state.ex.backing ? barOf(state.ex) * 1.25 : 3;
+  $('tonic').value = tonicOf(state.ex);
+  if (painter) painter.setPiece(state.steps, +$('tonic').value, state.ex.bar);
   $('ex-title').textContent = state.ex.title;
   $('ex-cat').textContent = state.ex.catName;
   $('bpm').value = state.ex.bpmMid || 90;
@@ -173,13 +201,14 @@ function setBpm(bpm) {
   $('bpm-val').textContent = bpm + ' BPM';
   if (state.playing) {         // il cambio di tempo non fa saltare la posizione
     const c = audioCtx();
-    state.t0 = c.currentTime - (pos + LEAD_IN) * state.step;
+    state.t0 = c.currentTime - outLatency() - (pos + LEAD_IN) * state.step;
   }
 }
 
 function play() {
   const c = audioCtx();
   state.playing = true;
+  if (painter) painter.reset();
   state.t0 = c.currentTime + 0.05;
   state.scheduled = -1; state.lastIdx = -1; state.backed = null;
   $('play').textContent = '■ Stop';
@@ -208,7 +237,9 @@ function position() {
       p -= k * len;
     } else { stop(); return state.steps.length - 1; }
   }
-  return p;
+  // quello che si vede segue quello che si SENTE: si toglie il ritardo di uscita dell'audio
+  // (telefoni, cuffie Bluetooth). Nel clip no: lì l'audio è registrato prima dell'uscita
+  return rec ? p : p - outLatency() / state.step;
 }
 
 // prenota l'audio un po' in anticipo, così il tempo resta stabile anche se un fotogramma tarda
@@ -223,8 +254,8 @@ function schedule() {
     for (let i = from; i <= steps.length; i++) {
       const t = state.t0 + (i + LEAD_IN) * state.step;
       if (t > ahead) break;
-      if (i < 0) { if ((i + LEAD_IN) % 4 === 0) clickAt(t); }
-      else if (i < steps.length) backingStep(i, t, back[Math.floor(i / 16) % back.length], state.step);
+      if (i < 0) { if ((i + LEAD_IN) % (barOf(state.ex) / 4) === 0) clickAt(t); }
+      else if (i < steps.length) (state.ex.feel === 'shuffle' ? shuffleStep : backingStep)(i, t, back[Math.floor(i / barOf(state.ex)) % back.length], state.step);
       else backingStep(0, t, back[0], state.step * 1.25);   // accordo finale sulla tonica
       state.backed = i;
     }
@@ -232,14 +263,20 @@ function schedule() {
   for (let i = state.scheduled + 1; i < steps.length; i++) {
     const t = state.t0 + (i + LEAD_IN) * state.step;
     if (t > ahead) break;
+    if (ex.mono && !steps[i].notes[0].sustain) muteOthers(steps[i].notes.map(n => n.string), t);
     steps[i].notes.forEach(n => {
       if (n.sustain) return;                      // nota tenuta: suona già dal passo prima
       let held = 0;                               // passi tenuti dopo questo
-      while (steps[i + held + 1] && steps[i + held + 1].notes[0].sustain && steps[i + held + 1].notes[0].string === n.string) held++;
+      while (steps[i + held + 1] && steps[i + held + 1].notes.some(m => m.sustain && m.string === n.string)) held++;
       const dur = held ? (held + 1) * state.step + 0.15 : Math.min(1.6, state.step * 2.6);
       if (n.bendTo != null) {
         pluckBend(hz(n.string, n.fret), hz(n.string, n.bendTo), t, state.step * (held ? 1.6 : 0.45), dur, n.string);
       } else pluck(hz(n.string, n.fret), t, dur, n.how !== 'pick' && n.how !== 'sweep', n.string);
+      const nx = steps[i + held + 1] && steps[i + held + 1].notes[0];
+      if (nx && !nx.sustain && nx.how === 'legato' && nx.string === n.string && nx.legato !== 'h' && nx.legato !== 'p') {
+        const end = t + (held + 1) * state.step;
+        glide(n.string, Math.pow(2, (nx.fret - n.fret) / 12), end - slideSteps(held + 1, state.step) * state.step, end);
+      }
     });
     state.scheduled = i;
   }
@@ -271,6 +308,8 @@ function startClip() {
   rec = { out, g: out.getContext('2d'), mr, chunks, mime: mr.mimeType || mime, loop: $('loop').checked, icon: new Image() };
   rec.icon.src = '../favicon.svg';
   $('loop').checked = false;
+  // col quadro l'attesa è dimezzata: nei primi secondi si vede stendere il fondo
+  if (painter && state.ex.backing) LEAD_IN = state.ex.bar || 8;
   $('rec').textContent = '■ Ferma clip';
   $('rec-msg').textContent = 'Registrazione in corso: lascia la pagina aperta fino alla fine.';
   onResize();
@@ -283,6 +322,7 @@ function finishClip(ended) {
   const done = () => {
     document.body.classList.remove('rec');
     $('loop').checked = r.loop;
+    LEAD_IN = state.ex.backing ? barOf(state.ex) : 2;
     $('rec').textContent = '⏺ Clip';
     onResize();
   };
@@ -307,15 +347,24 @@ function composeClip(pos) {
   const { g, out } = rec, W = out.width, H = out.height;
   const sr = stage.getBoundingClientRect(), k = W / sr.width;
   g.fillStyle = '#0d0a10'; g.fillRect(0, 0, W, H);
-  g.drawImage($('gl'), 0, 0, W, H);
-  const tr = $('tab').getBoundingClientRect();
-  g.drawImage($('tab'), (tr.left - sr.left) * k, (tr.top - sr.top) * k, tr.width * k, tr.height * k);
+  const put = id => { const b = $(id).getBoundingClientRect(); g.drawImage($(id), (b.left - sr.left) * k, (b.top - sr.top) * k, b.width * k, b.height * k); return b; };
+  put('gl');
+  const tr = put('tab');
+  if (painter) { put('art'); put('artfx'); put('legend'); }
   g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10;
   g.fillStyle = '#fff';
   const top = 40;
   if (rec.icon.complete && rec.icon.naturalWidth) g.drawImage(rec.icon, 40, top - 22, 44, 44);
   g.font = '700 38px Inter, system-ui, sans-serif'; g.textAlign = 'left';
   g.fillText('Guitar Improv Lab', 96, top);
+  if (painter) {                 // col quadro: indirizzo in alto, niente scritte sopra la tela
+    g.textAlign = 'right'; g.fillStyle = '#fbbf24'; g.font = '700 30px "Space Mono", monospace';
+    g.fillText('ssurli.github.io/guitar', W - 40, top);
+    g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = '400 28px Inter, system-ui, sans-serif'; g.globalAlpha = 0.85;
+    g.fillText(['solo:penta', 'solo:shuffle'].includes(state.ex.id) ? 'Pentatonica e tavolozza di Zorn: cinque note, quattro colori' : 'Ogni nota un colore, ogni tecnica una pennellata', W / 2, H - 42);
+    g.globalAlpha = 1; g.shadowBlur = 0;
+    return;
+  }
   // prossima nota, sotto la tab
   const ny = (tr.bottom - sr.top) * k + 50;
   g.font = '400 24px "Space Mono", monospace'; g.globalAlpha = 0.75; g.fillText('PROSSIMA', 40, ny); g.globalAlpha = 1;
@@ -350,19 +399,24 @@ function frame(now) {
   $('next').textContent = nx ? nx.notes.map(n => NAMES[n.string] + '·' + n.fret).join(' + ') : '–';
   if (neck) neck.update(state.steps, pos, dt);
   tab.draw(state.steps, pos);
+  if (painter) painter.update(pos, LEAD_IN, state.step, state.playing);
   if (rec && rec.mr.state === 'recording') composeClip(pos);
   requestAnimationFrame(frame);
 }
 
 function onResize() {
-  const r = stage.getBoundingClientRect();
+  const r = $('gl').getBoundingClientRect();        // col quadro il manico occupa solo una parte del palco
   if (neck) {
     // nel clip il manico si disegna a 1080 punti di larghezza, come il video
-    neck.renderer.setPixelRatio(rec ? 1080 / r.width : Math.min(2, window.devicePixelRatio || 1));
+    neck.renderer.setPixelRatio(rec ? 1080 / stage.getBoundingClientRect().width : Math.min(2, window.devicePixelRatio || 1));
     neck.resize(r.width, r.height);
   }
   const tr = $('tab').getBoundingClientRect();
   tab.resize(tr.width, tr.height);
+  if (painter) {
+    const a = $('artfx').getBoundingClientRect(), l = $('legend').getBoundingClientRect();
+    painter.resize(a.width, a.height, l.width, l.height);
+  }
 }
 
 init();

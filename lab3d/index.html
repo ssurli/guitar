@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <!-- ?v=: a ogni rilascio cambia il numero, così il browser non mescola file vecchi e nuovi -->
-<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=62", "./neck3d.js": "./neck3d.js?v=62", "./exercises.js": "./exercises.js?v=62", "./audio.js": "./audio.js?v=62", "./tabstrip.js": "./tabstrip.js?v=62", "./lucca-sky.js": "./lucca-sky.js?v=62", "./backgrounds.js": "./backgrounds.js?v=62", "./solos.js": "./solos.js?v=62", "./asciitab.js": "./asciitab.js?v=62" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js", "./main.js": "./main.js?v=63", "./neck3d.js": "./neck3d.js?v=63", "./exercises.js": "./exercises.js?v=63", "./audio.js": "./audio.js?v=63", "./tabstrip.js": "./tabstrip.js?v=63", "./lucca-sky.js": "./lucca-sky.js?v=63", "./backgrounds.js": "./backgrounds.js?v=63", "./paint.js": "./paint.js?v=63", "./solos.js": "./solos.js?v=63", "./asciitab.js": "./asciitab.js?v=63" } }</script>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -62,6 +62,26 @@
   body.rec #tab { height: 18% !important; }
   body.rec .nextbox, body.rec .zoom { top: calc(38px + 18% + 8px) !important; }
   body.rec .zoom { display: none; }
+  /* quadro a olio (Guitarzorn): manico sopra, tela sotto, legenda dei colori in fondo */
+  #art, #artfx, #legend { display: none; position: absolute; }
+  body.paint #stage { container-type: size; background: #0d0a10; }
+  body.paint #art, body.paint #artfx, body.paint #legend { display: block; }
+  body.paint #gl { height: calc(100cqh - 66.667cqw - 10.4cqh); }
+  body.paint #art, body.paint #artfx { left: 0; width: 100cqw; height: 66.667cqw; bottom: 10.4cqh; }
+  body.paint #legend { left: 0; width: 100cqw; height: 6.2cqh; bottom: 4.2cqh; }
+  body.paint #tab, body.paint.rec #tab { height: 12.5% !important; }
+  body.paint .nextbox { display: none; }
+  body.paint .zoom { top: calc(38px + 12.5% + 6px); }
+  .tonic { display: none !important; }
+  body.paint .tonic { display: flex !important; }
+  @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+    body.paint:not(.rec) #gl, body.paint:not(.rec) #tab { width: 50cqw; }
+    body.paint:not(.rec) #gl { height: 100%; }
+    body.paint:not(.rec) #tab { height: 20% !important; }
+    body.paint:not(.rec) .zoom { right: calc(50cqw + 10px); }
+    body.paint:not(.rec) #art, body.paint:not(.rec) #artfx { left: 50cqw; width: 50cqw; height: 33.333cqw; bottom: auto; top: calc(50cqh - 16.667cqw - 4cqh); }
+    body.paint:not(.rec) #legend { left: 50cqw; width: 50cqw; height: 12cqh; bottom: auto; top: calc(50cqh + 16.667cqw - 3cqh); }
+  }
   #imp { background: #17121b; color: inherit; border: 1px solid #3a3040; border-radius: 14px; width: min(760px, 96vw); padding: 16px; }
   #imp::backdrop { background: rgba(0,0,0,.6); }
   #imp h2 { margin: 0 0 6px; font-size: 17px; }
@@ -83,6 +103,9 @@
     <div class="brand"><span><img src="../favicon.svg" alt="">Guitar Improv Lab</span><small id="ex-cat"></small></div>
     <div class="nextbox"><span>PROSSIMA</span><b id="next">–</b></div>
     <canvas id="tab" aria-label="Tablatura scorrevole"></canvas>
+    <canvas id="art" aria-label="Quadro a olio che cresce con le note"></canvas>
+    <canvas id="artfx" aria-hidden="true"></canvas>
+    <canvas id="legend" aria-label="Colore di ogni grado della scala"></canvas>
     <div class="zoom"><button id="zoom-out" aria-label="Allontana">−</button><button id="zoom-in" aria-label="Avvicina">+</button></div>
   </div>
   <div class="controls">
@@ -96,6 +119,8 @@
     <button id="import" title="Incolla una tab ASCII e guardala suonare sul manico">📋 Importa tab</button>
     <button id="rec" title="Registra un video verticale 9:16 (manico, tab e audio con la base) e lo scarica">⏺ Clip</button>
     <label title="La telecamera segue le note come una ripresa: gira e si allontana nei cambi di posizione"><input id="regia" type="checkbox" checked> Regia</label>
+    <label title="Dipinge a olio quello che suoni (codifica Guitarzorn)"><input id="quadro" type="checkbox"> 🎨 Quadro</label>
+    <label class="tonic">Tonica = ocra <select id="tonic" aria-label="Tonica"></select></label>
   </div>
   <dialog id="imp">
     <h2>Importa tab</h2>
@@ -111,6 +136,6 @@
   </dialog>
   <p id="rec-msg" aria-live="polite"></p>
   <p class="meta"><b id="ex-title"></b><br>Prototipo: una vista 3D degli esercizi di Tecnica. Usa gli stessi esercizi dell'app. <a href="../">Torna all'app</a></p>
-  <script type="module" src="main.js?v=62"></script>
+  <script type="module" src="main.js?v=63"></script>
 </body>
 </html>

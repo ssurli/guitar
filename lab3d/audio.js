@@ -223,6 +223,29 @@ export function backingStep(i, t, chord, step) {
   if (p % 2 === 0) bassNote(c, t, root, step * 1.9);
   if (p === 0) pad(c, t, root, step * 16);
 }
+// Shuffle: 12 passi a battuta (terzine). Basso che cammina e bicordi quinta/sesta sulla chitarra.
+export function shuffleStep(i, t, chord, step) {
+  const c = audioCtx(), p = ((i % 12) + 12) % 12, beat = Math.floor(p / 3);
+  const root = CHORD_ROOT[(/^([A-G][b#]?)/.exec(chord || 'A') || [, 'A'])[1]] || 33;
+  if (p === 0 || p === 6) kick(c, t);
+  if (p === 3 || p === 9) snare(c, t);
+  if (p % 3 === 1) return;
+  hat(c, t, false);
+  if (p % 3 === 0) bassNote(c, t, root + [0, 4, 7, 9][beat], step * 2.7);
+  [0, beat % 2 ? 9 : 7].forEach(iv => {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midiHz(root + 12 + iv);
+    const lp = filt(c, 'lowpass', 1100, 0.7), g = c.createGain(), d = step * (p % 3 ? 0.8 : 1.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.005); g.gain.setTargetAtTime(0, t + d, 0.02);
+    o.connect(lp); lp.connect(g); g.connect(back); o.start(t); o.stop(t + d + 0.15);
+  });
+}
+// ferma le corde che non fanno parte del passo nuovo (fraseggio a una voce)
+export function muteOthers(keep, when) { for (let s = 0; s < 6; s++) if (!keep.includes(s)) muteString(s, when); }
+// quanto dopo l'orologio audio il suono esce davvero (alto col Bluetooth)
+export function outLatency() {
+  const v = ctx && (ctx.outputLatency || ctx.baseLatency);
+  return v > 0 ? Math.min(0.5, v) : 0;
+}
 // conteggio prima dell'attacco: quattro colpi di bacchetta
 export function clickAt(t) {
   const c = audioCtx();
@@ -288,7 +311,15 @@ function playSample(freq, when, duration, soft, string, bendTo, rise) {
   // legato e tap: si salta l'attacco del plettro (la nota parte già «suonata»)
   src.start(when, SAMPLE_OFFSET + (soft ? 0.018 : 0));
   src.stop(when + ring + 0.05);
-  if (string != null) voices[string] = { g, src };
+  if (string != null) voices[string] = { g, src, rate: rate * (bendTo ? bendTo / freq : 1) };
+}
+
+// slide: la nota che sta suonando sulla corda scivola di 'ratio' fra start e end
+export function glide(string, ratio, start, end) {
+  const v = voices[string];
+  if (!v || !v.rate) return;                 // con la sintesi: nota d'arrivo senza scivolamento
+  v.src.playbackRate.setValueAtTime(v.rate, start);
+  v.src.playbackRate.exponentialRampToValueAtTime(v.rate * ratio, end);
 }
 
 // Nota con bend: dai campioni una sola nota che sale; con la sintesi due note (partenza e arrivo).
